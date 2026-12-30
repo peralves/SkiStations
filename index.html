@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SkiStations · Isola 2000</title>
+<meta name="description" content="Carte des pistes, itinéraires et position GPS, utilisable sans réseau.">
+<meta name="theme-color" content="#12304f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icone-192.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="carte" role="application" aria-label="Carte des pistes"></div>
+
+<header id="bandeau">
+  <button id="etat-domaine" type="button">
+    <strong id="nom-station">Isola 2000</strong>
+    <span id="resume">Chargement…</span>
+  </button>
+  <div id="suivi" hidden></div>
+</header>
+
+<div id="outils">
+  <button type="button" id="b-relief" aria-pressed="false" aria-label="Vue en relief">3D</button>
+  <button type="button" id="b-domaine" aria-label="Voir tout le domaine"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button type="button" id="b-position" aria-pressed="false" aria-label="Me localiser"><svg viewBox="0 0 24 24"><path d="M12 3l7 18-7-4-7 4z"/></svg></button>
+</div>
+
+<section id="feuille" data-cran="ferme" aria-label="Panneau">
+  <button id="poignee" type="button" aria-label="Agrandir ou réduire le panneau"><i></i></button>
+  <div id="contenu"></div>
+</section>
+
+<nav id="onglets" aria-label="Sections">
+  <button type="button" data-vue="carte" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>Carte</button>
+  <button type="button" data-vue="pistes"><svg viewBox="0 0 24 24"><path d="M7 21V5M17 21V5M7 9h10M4 21h16"/></svg>Pistes</button>
+  <button type="button" data-vue="parcours"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M8.500 5H15a3.500 3.500 0 010 7H9a3.500 3.500 0 000 7h6.500"/></svg>Parcours</button>
+  <button type="button" data-vue="neige"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M12 6l-2.500-2M12 6l2.500-2M12 18l-2.500 2M12 18l2.500 2"/></svg>Neige</button>
+</nav>
+<div id="message" role="status" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

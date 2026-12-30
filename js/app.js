@@ -1,0 +1,277 @@
+import { CarteStation } from './carte.js';
+import { preparerRelief } from './relief.js';
+import { construireGraphe, itineraire, boucle, NIVEAUX } from './itineraire.js';
+import { chargerBulletin, cle } from './bulletin.js';
+import { chargerMeteo, ciel } from './meteo.js';
+import { plusProche } from './geo.js';
+import { profil, legende } from './profil.js';
+import { telecharger } from './gpx.js';
+import { lire, ecrire } from './stock.js';
+
+const $ = id => document.getElementById(id), contenu = $('contenu'), feuille = $('feuille');
+const STATION = 'isola-2000';
+const json = async f => { const r = await fetch(f); if (!r.ok) throw new Error(f); return r.json(); };
+const nb = (n, u = '') => n.toLocaleString('fr-FR') + u.replace(' ', '\u00a0');
+const km = m => m < 1000 ? nb(Math.round(m / 10) * 10, ' m') : nb(Math.round(m / 100) / 10, ' km');
+const duree = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + '\u00a0min' : Math.floor(m / 60) + '\u00a0h\u00a0' + String(m % 60).padStart(2, '0'); };
+const ICONES = { coche: '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>', croix: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', toit: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg>' };
+
+let station, carte, graphe, altitude, objets;
+let bulletin = null, meteo = null, erreurBulletin = false;
+let vue = 'carte', choix = null, position = null, veille = null, centrer = false, poserToit = false, repereMoi, repereToit;
+const faites = new Set(lire('faites', [])), favoris = new Set(lire('favoris', []));
+let toit = lire('toit', null);
+const filtre = { genre: 'pistes', couleurs: new Set(), ouvertes: false, reste: false, favoris: false, tri: 'couleur', texte: '' };
+const plan = { mode: 'aller', de: 'village', vers: '', niveau: 'rouge', sansTeleski: false, ouvert: true, heures: 2, resultat: null, etape: 0, echec: '' };
+
+/* ---------- état des pistes ---------- */
+const perime = () => !bulletin || Date.now() - bulletin.lu > 18 * 3600e3;
+const etat = id => perime() ? 'inconnu' : bulletin.etats[id]?.etat ?? 'inconnu';
+const accessible = id => ['ouvert', 'prevu', 'retard'].includes(etat(id));
+const feminin = o => !!o.couleur || o.type === 'Télécabine';
+function libelleEtat(id) {
+  const e = perime() ? null : bulletin.etats[id], h = e?.de ? ` ${e.de}–${e.a}` : '';
+  const f = feminin(objets.get(id)) ? 'e' : '';
+  return { ouvert: ['ok', 'Ouvert' + f + h], prevu: ['ok', 'Prévu' + f + h], retard: ['nsp', 'Retardé' + f], ferme: ['non', 'Fermé' + f] }[e?.etat] ?? ['nsp', 'État inconnu'];
+}
+const puceEtat = id => { const [c, t] = libelleEtat(id); return `<span class="etat ${c}">${t}</span>`; };
+
+function resumer() {
+  const n = l => l.filter(o => accessible(o.id)).length;
+  $('resume').textContent = perime() ? (erreurBulletin ? 'Bulletin indisponible, pas de réseau' : 'Lecture du bulletin…')
+    : `${n(station.pistes)}/${station.pistes.length} pistes · ${n(station.remontees)}/${station.remontees.length} remontées${bulletin.maj ? ' · ' + quand(bulletin.maj) : ''}`;
+}
+const quand = iso => { const [j, h] = iso.split('T'), d = new Date(), loc = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return j === loc ? h : j.slice(8) + '/' + j.slice(5, 7) + ' ' + h; };
+
+async function actualiser() {
+  try { bulletin = await chargerBulletin(station); erreurBulletin = false; ecrire('bulletin', bulletin); }
+  catch { erreurBulletin = true; }
+  resumer(); carte.dessiner(etat);
+  if (vue === 'neige' || (vue === 'pistes' && !document.activeElement?.matches('input'))) afficher();
+  try { meteo = await chargerMeteo(station.meteo); ecrire('meteo', meteo); if (vue === 'neige') afficher(); } catch { /* la dernière météo reste affichée */ }
+}
+
+/* ---------- feuille ---------- */
+const crans = { ferme: () => 0, bas: () => Math.min(innerHeight * 0.46, 400), haut: () => innerHeight - 62 - 78 };
+function cran(c) {
+  feuille.dataset.cran = c; feuille.style.setProperty('--h', crans[c]() + 'px');
+  document.body.classList.toggle('volet', c !== 'ferme');
+}
+const hauteur = () => innerWidth >= 860 || feuille.dataset.cran === 'ferme' ? 0 : crans.bas();
+{
+  let y0, h0, bouge;
+  const p = $('poignee');
+  p.onpointerdown = e => { y0 = e.clientY; h0 = feuille.offsetHeight; bouge = false; p.setPointerCapture(e.pointerId); feuille.classList.add('glisse'); };
+  p.onpointermove = e => { if (y0 == null) return; if (Math.abs(e.clientY - y0) > 5) bouge = true; feuille.style.setProperty('--h', Math.max(0, Math.min(crans.haut(), h0 + y0 - e.clientY)) + 'px'); };
+  p.onpointerup = p.onpointercancel = e => {
+    if (y0 == null) return; feuille.classList.remove('glisse');
+    const h = feuille.offsetHeight, dy = e.clientY - y0; y0 = null;
+    if (!bouge) return;
+    if (dy < -40) cran('haut'); else if (dy > 40) h < crans.bas() * 0.8 ? fermer() : cran('bas'); else cran(h > (crans.bas() + crans.haut()) / 2 ? 'haut' : 'bas');
+  };
+  p.onclick = () => { if (!bouge) cran(feuille.dataset.cran === 'haut' ? 'bas' : 'haut'); };
+}
+function fermer() { choisir(null, false); aller('carte'); }
+
+function aller(v) {
+  vue = v;
+  document.querySelectorAll('#onglets button').forEach(b => b.dataset.vue === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (v !== 'carte') { choix = null; carte.choisir(null); }
+  cran(v === 'carte' ? (choix ? 'bas' : 'ferme') : v === 'parcours' && plan.resultat ? 'bas' : 'haut');
+  contenu.scrollTop = 0; afficher();
+}
+function afficher() {
+  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige }[vue]();
+}
+function dire(t) { const m = $('message'); m.textContent = t; m.classList.add('vu'); clearTimeout(dire.t); dire.t = setTimeout(() => m.classList.remove('vu'), 3500); }
+
+/* ---------- fiche d'une piste ou remontée ---------- */
+function choisir(id, montrer = true) {
+  choix = id ? objets.get(id) : null; carte.choisir(choix);
+  if (!choix) return;
+  vue = 'carte'; document.querySelectorAll('#onglets button').forEach(b => b.dataset.vue === 'carte' ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  cran('bas'); contenu.scrollTop = 0; afficher();
+  if (montrer) carte.cadrer([choix.trace], hauteur());
+}
+const chiffres = l => '<dl class="chiffres">' + l.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') + '</dl>';
+function fiche(o) {
+  const piste = !!o.couleur, e = perime() ? {} : bulletin.etats[o.id] ?? {};
+  const ici = piste && position ? plusProche(position.pos, o.trace) : null;
+  return `<div class="entete ${o.couleur ?? ''}"><i class="${piste ? 'jalon' : 'cable'}"></i><div><h2 class="titre">${o.nom}</h2><p class="sous">${piste ? 'Piste ' + o.couleur : o.type + (o.rapide ? ' rapide' : '')} · ${puceEtat(o.id)}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer">${ICONES.croix}</button></div>`
+    + (piste ? profil(o.trace, ici?.d < 40 ? ici.le : null) + legende
+      + chiffres([['Longueur', km(o.longueur)], ['Dénivelé', nb(o.haut - o.bas, ' m')], ['Pente max', o.penteMax + ' %'], e.damee != null && ['Damée', e.damee ? 'Oui' : 'Non']])
+      + `<div class="actions"><button class="action principale" type="button" data-f="yaller">Y aller</button><button class="action" type="button" data-f="faite" aria-pressed="${faites.has(o.id)}">${faites.has(o.id) ? 'Déjà faite' : 'Marquer faite'}</button><button class="action" type="button" data-f="favori" aria-pressed="${favoris.has(o.id)}">${favoris.has(o.id) ? 'Dans mes favoris' : 'Ajouter aux favoris'}</button><button class="action" type="button" data-f="gpx">Fichier GPX</button></div>`
+      : chiffres([['Longueur', km(o.longueur)], ['Départ', nb(o.bas, ' m')], ['Arrivée', nb(o.haut, ' m')], o.places && ['Places', o.places], o.debit && ['Débit', nb(o.debit, '/h')]])
+      + '<div class="actions"><button class="action principale large" type="button" data-f="yaller">Y aller</button></div>');
+}
+
+/* ---------- liste ---------- */
+function rang(o, extra = '') {
+  const piste = !!o.couleur, ferme = etat(o.id) === 'ferme';
+  return `<li class="rang ${o.couleur ?? ''} ${ferme ? 'fermee' : ''}"><button type="button" data-f="voir" data-id="${o.id}"><i class="${piste ? 'jalon' : 'cable'}"></i><span><b>${o.nom}${favoris.has(o.id) ? ' ★' : ''}</b><span class="sous">${piste ? `${km(o.longueur)}, ${o.haut - o.bas} m de dénivelé, max ${o.penteMax} %` : `${o.type}${o.rapide ? ' rapide' : ''}, ${o.bas} à ${o.haut} m`}</span><br>${puceEtat(o.id)}</span></button>${extra}</li>`;
+}
+function listeFiltree() {
+  const t = cle(filtre.texte), ok = o => cle(o.nom).includes(t) && (!filtre.ouvertes || accessible(o.id));
+  if (filtre.genre === 'remontees') return station.remontees.filter(ok).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  const tri = { couleur: (a, b) => NIVEAUX.indexOf(a.couleur) - NIVEAUX.indexOf(b.couleur) || a.nom.localeCompare(b.nom, 'fr'), nom: (a, b) => a.nom.localeCompare(b.nom, 'fr'), longueur: (a, b) => b.longueur - a.longueur, douce: (a, b) => a.penteMax - b.penteMax, raide: (a, b) => b.penteMax - a.penteMax }[filtre.tri];
+  return station.pistes.filter(p => ok(p) && (!filtre.couleurs.size || filtre.couleurs.has(p.couleur)) && (!filtre.reste || !faites.has(p.id)) && (!filtre.favoris || favoris.has(p.id))).sort(tri);
+}
+const lignesListe = () => { const l = listeFiltree(); return l.length ? l.map(o => rang(o, o.couleur ? `<button class="coche" type="button" data-f="cocher" data-id="${o.id}" aria-pressed="${faites.has(o.id)}" aria-label="${o.nom} : piste faite">${ICONES.coche}</button>` : '')).join('') : '<li class="vide">Aucun résultat. Retirez un filtre pour élargir la liste.</li>'; };
+const puce = (f, t, on, c = '') => `<button class="puce ${c}" type="button" data-f="${f}" aria-pressed="${on}">${t}</button>`;
+const segments = (f, l, v, c = '') => `<div class="segments ${c}">${l.map(([k, t]) => `<button type="button" data-f="${f}" data-v="${k}" class="${c ? k : ''}" aria-pressed="${String(k) === String(v)}">${t}</button>`).join('')}</div>`;
+function vuePistes() {
+  const P = filtre.genre === 'pistes', n = station.pistes.filter(p => faites.has(p.id)).length;
+  return `<div class="outils-liste">${segments('genre', [['pistes', 'Pistes'], ['remontees', 'Remontées']], filtre.genre)}
+    <div class="ligne"><input type="search" id="recherche" placeholder="Chercher un nom" aria-label="Chercher un nom" value="${filtre.texte.replace(/"/g, '&quot;')}">${P ? `<select id="tri" aria-label="Trier">${[['couleur', 'Par couleur'], ['nom', 'Par nom'], ['longueur', 'Plus longues'], ['douce', 'Plus douces'], ['raide', 'Plus raides']].map(([k, t]) => `<option value="${k}" ${k === filtre.tri ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}</div>
+    <div class="ligne defile">${puce('ouvertes', 'Ouvertes', filtre.ouvertes)}${P ? NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('') + puce('reste', 'À faire', filtre.reste) + puce('favoris', 'Favoris', filtre.favoris) : ''}</div></div>
+    ${P ? `<p class="sous" id="compte">${n} piste${n > 1 ? 's' : ''} faite${n > 1 ? 's' : ''} sur ${station.pistes.length}</p><div class="avance"><i style="width:${n / station.pistes.length * 100}%"></i></div>` : ''}
+    <ul id="liste" style="margin-top:10px">${lignesListe()}</ul>`;
+}
+
+/* ---------- parcours ---------- */
+const lieu = k => k === 'moi' ? position && { pos: position.pos } : k === 'toit' ? toit && { pos: toit } : k === 'village' ? { pos: station.village } : objets.get(k)?.trace ? { id: k } : { pos: station.parkings.find(p => p.id === k)?.pos };
+function optionsLieux(v, arrivee) {
+  const o = (k, t) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`, groupe = (t, l) => `<optgroup label="${t}">${l.map(x => o(x.id, x.nom)).join('')}</optgroup>`;
+  const abc = l => l.slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  return (arrivee ? o('', 'Choisir…') : '') + o('moi', 'Ma position') + (toit ? o('toit', 'Mon hébergement') : '') + o('village', 'Front de neige, village') + groupe('Parkings', station.parkings) + groupe(arrivee ? 'Pistes' : 'En bas de la piste', abc(station.pistes)) + groupe(arrivee ? 'Départ de remontée' : 'En haut de la remontée', abc(station.remontees));
+}
+function vueParcours() {
+  const r = plan.resultat;
+  const form = `<div class="formulaire">${segments('mode', [['aller', 'Aller quelque part'], ['boucle', 'Faire une boucle']], plan.mode)}
+    <label>Départ<select id="de">${optionsLieux(plan.de, false)}</select></label>
+    ${plan.mode === 'aller' ? `<label>Arrivée<select id="vers">${optionsLieux(plan.vers, true)}</select></label>` : `<div class="champ">Durée${segments('heures', [[1, '1 h'], [2, '2 h'], [3.5, '3 h 30'], [6, 'Journée']], plan.heures)}</div>`}
+    <div class="champ">Niveau maximum${segments('niveau', NIVEAUX.map(n => [n, n[0].toUpperCase() + n.slice(1)]), plan.niveau, 'niveaux')}</div>
+    <div class="ligne defile">${puce('sansteleski', 'Sans téléski', plan.sansTeleski)}${puce('ouvert', 'Pistes ouvertes seulement', plan.ouvert)}</div>
+    <button class="action principale" type="button" data-f="calculer">${plan.mode === 'aller' ? 'Trouver le chemin' : 'Composer la boucle'}</button>
+    ${plan.echec ? `<p role="alert"><b>${plan.echec}</b></p>` : ''}</div>`;
+  if (!r) return `<h2 class="titre" style="margin-bottom:12px">Parcours</h2>${form}`;
+  return `<div class="entete"><div><h2 class="titre">${duree(r.s)}</h2><p class="sous">${km(r.distance)} de descente, ${nb(r.descente, ' m')} de dénivelé, ${r.remontees} remontée${r.remontees > 1 ? 's' : ''}</p></div><button class="fermer" type="button" data-f="effacer" aria-label="Effacer le parcours">${ICONES.croix}</button></div>
+    <ol class="etapes">${r.etapes.map((e, i) => `<li class="rang ${e.couleur ?? ''} ${i === plan.etape ? 'active' : ''}"><button type="button" data-f="etape" data-i="${i}"><i class="${e.genre === 'piste' ? 'jalon' : 'cable'}"></i><span><b>${e.genre === 'piste' ? (e.objet ? e.objet.nom : 'Liaison') : e.objet.nom}</b><span class="sous">${e.genre === 'piste' ? `Descendre ${km(e.d)}, ${Math.abs(e.denivele)} m de dénivelé` : `Prendre ${feminin(e.objet) ? 'la' : 'le'} ${e.objet.type.toLowerCase()}, environ ${duree(e.s)}`}</span></span></button></li>`).join('')}</ol>
+    <div class="actions" style="margin-top:14px"><button class="action" type="button" data-f="cadrer">Voir en entier</button><button class="action" type="button" data-f="gpxparcours">Fichier GPX</button></div>
+    <p class="note">Durées estimées, attente courte comprise. Suivez toujours le balisage et les fermetures sur place.</p>
+    <h3 class="titre" style="margin:22px 0 12px;font-size:27px">Modifier</h3>${form}`;
+}
+function calculer() {
+  plan.echec = ''; plan.resultat = null; plan.etape = 0;
+  const de = lieu(plan.de), options = { niveau: plan.niveau, sansTeleski: plan.sansTeleski, fermes: new Set(plan.ouvert ? [...objets.keys()].filter(id => etat(id) === 'ferme') : []) };
+  if (!de?.pos && !de?.id) { plan.echec = 'Position inconnue. Touchez la flèche sur la carte pour vous localiser.'; if (plan.de === 'moi') localiser(); }
+  else if (plan.mode === 'aller') {
+    const vers = plan.vers && lieu(plan.vers);
+    if (!vers?.pos && !vers?.id) plan.echec = plan.vers === 'moi' ? 'Position inconnue. Touchez la flèche sur la carte.' : 'Choisissez une arrivée.';
+    else { plan.resultat = itineraire(graphe, de, vers, options); if (!plan.resultat?.etapes.length) { plan.resultat = null; plan.echec = plan.de === plan.vers ? 'Départ et arrivée sont au même endroit.' : options.fermes.has(plan.vers) ? 'Cette destination est fermée. Désactivez « Pistes ouvertes seulement » pour voir le chemin quand même.' : 'Aucun chemin avec ces critères. Augmentez le niveau ou autorisez les téléskis.'; } }
+  } else {
+    const p = de.pos ? de : { pos: objets.get(de.id).trace.at(-1) };
+    plan.resultat = boucle(graphe, p, plan.heures * 3600, options, new Set(filtre.reste ? faites : []));
+    if (!plan.resultat) plan.echec = 'Aucune boucle possible avec ces critères. Augmentez la durée ou le niveau.';
+  }
+  suivreParcours.le = 0; carte.montrerParcours(plan.resultat?.etapes);
+  if (plan.resultat) { cran('bas'); carte.cadrer(plan.resultat.etapes.map(e => e.trace), hauteur()); }
+  afficher(); contenu.scrollTop = 0;
+}
+
+/* ---------- neige et météo ---------- */
+const RISQUE = ['', 'Faible', 'Limité', 'Marqué', 'Fort', 'Très fort'], TEINTE = ['', '#ccff66', '#ffff00', '#ff9900', '#ff0000', '#d0001a'];
+function vueNeige() {
+  const b = bulletin, maint = Date.now(), h = (meteo?.heures ?? []).filter(x => { const t = new Date(x.t).getTime(), H = +x.t.slice(11, 13); return t > maint - 3600e3 && H >= 8 && H <= 18; }).slice(0, 14);
+  const jour = t => new Date(t + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' });
+  return `<h2 class="titre">Neige et météo</h2><p class="sous" style="margin:4px 0 16px">${b ? `Bulletin de la station, ${b.maj ? quand(b.maj) : 'heure inconnue'}${perime() ? '. Trop ancien pour l’état des pistes.' : ''}` : erreurBulletin ? 'Bulletin indisponible. Vérifiez le réseau, puis réessayez.' : 'Lecture du bulletin…'}</p>
+    ${b?.neige?.length ? `<section class="bloc"><h3>Hauteur de neige</h3><div class="hauteurs">${b.neige.map(n => `<div class="hauteur" style="--n:${Math.min(92, n.cm / 200 * 100)}%"><i></i><strong>${n.cm} cm</strong><span>${n.lieu}, ${nb(n.alt, ' m')}</span></div>`).join('')}</div><p class="sous" style="margin-top:8px">Dernière chute le ${b.neige[0].le.slice(0, 5)} : ${b.neige.map(n => `${n.derniere} cm à ${nb(n.alt, ' m')}`).join(', ')}</p></section>` : ''}
+    ${b?.avalanche ? `<section class="bloc"><h3>Risque d’avalanche</h3><div class="risque"><ol aria-label="Niveau ${b.avalanche} sur 5">${[1, 2, 3, 4, 5].map(i => `<li class="${i === b.avalanche ? 'la' : ''}" style="--r:${TEINTE[i]}">${i}</li>`).join('')}</ol><b>${RISQUE[b.avalanche]}</b></div><p class="sous" style="margin-top:8px">Hors-piste : consultez le <a class="lien" href="https://meteofrance.com/meteo-montagne" target="_blank" rel="noopener">bulletin complet de Météo-France</a>.</p></section>` : ''}
+    ${h.length ? `<section class="bloc"><h3>Heure par heure à ${nb(station.meteo.alt, ' m')}</h3><ul class="heures defile">${h.map(x => `<li>${x.t.slice(8, 10) !== h[0].t.slice(8, 10) && x.t.slice(11, 13) === '08' ? 'dem. ' : ''}${+x.t.slice(11, 13)} h<b>${x.temp}°</b>${ciel(x.code)}<br>${x.rafales} km/h</li>`).join('')}</ul></section>` : ''}
+    ${meteo ? `<section class="bloc"><h3>Prochains jours</h3><ul class="jours">${meteo.jours.filter(j => new Date(j.t + 'T23:59') > maint).map(j => `<li><span><span style="text-transform:capitalize">${jour(j.t)}</span><br><span class="sous">${ciel(j.code)}${j.neige >= 0.5 ? `, ${Math.round(j.neige)} cm de neige` : ''}, rafales ${j.rafales} km/h</span></span><b>${j.min}°</b><b>${j.max}°</b></li>`).join('')}</ul></section>` : ''}
+    <div class="actions"><button class="action" type="button" data-f="actualiser">Actualiser</button><button class="action" type="button" data-f="poser">${toit ? 'Déplacer mon hébergement' : 'Placer mon hébergement'}</button></div>
+    <p class="note">Sources : <a href="${station.bulletin}" target="_blank" rel="noopener">bulletin de la station</a>, météo <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>, tracés © contributeurs OpenStreetMap, relief IGN. Appli indépendante de la station. Elle ne remplace ni le balisage, ni les consignes des pisteurs.</p>`;
+}
+
+/* ---------- position ---------- */
+function localiser() {
+  if (!navigator.geolocation) return dire('Ce navigateur ne donne pas la position.');
+  if (veille != null && !centrer) { centrer = true; if (position) carte.map.easeTo({ center: position.pos, zoom: Math.max(15, carte.map.getZoom()), offset: [0, -hauteur() / 2] }); return boutonPosition(); }
+  if (veille != null) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; position = null; repereMoi?.remove(); repereMoi = null; $('suivi').hidden = true; return boutonPosition(); }
+  centrer = true; dire('Recherche de votre position…');
+  veille = navigator.geolocation.watchPosition(recevoir, e => {
+    if (e.code === 1 || !position) dire(e.code === 1 ? 'Position refusée. Autorisez-la dans les réglages du navigateur.' : 'Position introuvable. Réessayez à ciel ouvert.');
+    if (e.code === 1) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; boutonPosition(); }
+  }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+  boutonPosition();
+}
+function boutonPosition() { const b = $('b-position'); b.setAttribute('aria-pressed', veille != null); b.dataset.etat = centrer ? 'suivi' : ''; }
+function recevoir({ coords: c }) {
+  const pos = [c.longitude, c.latitude], [o, s, e, n] = station.emprise, dedans = pos[0] > o && pos[0] < e && pos[1] > s && pos[1] < n, premier = !position;
+  position = { pos, precision: c.accuracy };
+  $('suivi').hidden = false;
+  if (!dedans) { centrer = false; boutonPosition(); repereMoi?.remove(); repereMoi = null; $('suivi').innerHTML = `<b>Hors du domaine</b>La position s’affichera à ${station.nom}`; return; }
+  repereMoi ??= carte.repere('moi').setLngLat(pos).addTo(carte.map);
+  repereMoi.setLngLat(pos);
+  const enRoute = c.heading != null && !Number.isNaN(c.heading) && c.speed > 1;
+  repereMoi.getElement().classList.toggle('cap', enRoute); if (enRoute) repereMoi.setRotation(c.heading);
+  if (centrer) carte.map.easeTo({ center: pos, zoom: premier ? 15.5 : carte.map.getZoom(), offset: [0, -hauteur() / 2], duration: premier ? 1200 : 600 });
+  let ici = null; for (const p of station.pistes) for (const t of [p.trace, ...p.variantes]) { const r = plusProche(pos, t); if (r.d < Math.max(25, Math.min(45, c.accuracy)) && r.d < (ici?.d ?? Infinity)) ici = { ...r, p }; }
+  const infos = `${nb(Math.round(altitude(...pos)), ' m')}${c.speed > 1 ? ` · ${Math.round(c.speed * 3.6)} km/h` : ''} · à ${Math.round(c.accuracy)} m près`;
+  const e2 = plan.resultat && suivreParcours(pos), hors = plan.resultat && !e2;
+  $('suivi').innerHTML = e2 ? `<b>${e2.genre === 'piste' ? 'Descendre ' + (e2.objet?.nom ?? 'la liaison') : 'Prendre ' + e2.objet.nom}</b>Étape ${plan.etape + 1} sur ${plan.resultat.etapes.length} · ${infos}` : `<b>${ici ? ici.p.nom : 'Position'}</b>${hors ? 'Hors du parcours · ' : ici ? 'Piste ' + ici.p.couleur + ' · ' : ''}${infos}`;
+}
+/** Suit l'avancée sur le parcours. Renvoie l'étape en cours, ou null si l'on n'est pas sur l'itinéraire. */
+function suivreParcours(pos) {
+  const L = plan.resultat.etapes, avant = plan.etape, d = i => L[i] ? plusProche(pos, L[i].trace) : { d: Infinity, le: 0 };
+  const ici = d(plan.etape);
+  if (ici.d < 40) suivreParcours.le = Math.max(suivreParcours.le ?? 0, ici.le);
+  if (d(plan.etape + 1).d < 30 && (suivreParcours.le ?? 0) > L[plan.etape].d * 0.6) plan.etape++;
+  else if (ici.d > 60) { const i = L.findIndex((_, k) => k > plan.etape && d(k).d < 25); if (i < 0) return null; plan.etape = i; }   // étape sautée ou rejointe plus loin
+  if (plan.etape !== avant) { suivreParcours.le = 0; carte.montrerParcours(L, plan.etape); if (vue === 'parcours' && !choix) garder(); }
+  return L[plan.etape];
+}
+function placerToit(pos) { toit = pos; ecrire('toit', pos); repereToit ??= carte.repere('toit', ICONES.toit); repereToit.setLngLat(pos).addTo(carte.map); }
+
+/* ---------- commandes ---------- */
+const basculer = (s, k, nom) => { s.has(k) ? s.delete(k) : s.add(k); ecrire(nom, [...s]); };
+const actions = {
+  fermer, voir: b => choisir(b.dataset.id),
+  yaller() { plan.mode = 'aller'; plan.vers = choix.id; if (position) plan.de = 'moi'; plan.resultat = null; carte.montrerParcours(null); aller('parcours'); calculer(); },
+  faite() { basculer(faites, choix.id, 'faites'); afficher(); }, favori() { basculer(favoris, choix.id, 'favoris'); afficher(); },
+  gpx() { telecharger('Isola 2000 - ' + choix.nom, choix.trace); dire('Fichier GPX enregistré'); },
+  cocher(b) { basculer(faites, b.dataset.id, 'faites'); const y = contenu.scrollTop; afficher(); contenu.scrollTop = y; },
+  genre(b) { filtre.genre = b.dataset.v; afficher(); }, ouvertes() { filtre.ouvertes = !filtre.ouvertes; garder(); }, reste() { filtre.reste = !filtre.reste; garder(); }, favoris() { filtre.favoris = !filtre.favoris; garder(); },
+  couleur(b) { const c = NIVEAUX.find(n => b.classList.contains(n)); filtre.couleurs.has(c) ? filtre.couleurs.delete(c) : filtre.couleurs.add(c); garder(); },
+  mode(b) { plan.mode = b.dataset.v; plan.echec = ''; garder(); }, heures(b) { plan.heures = +b.dataset.v; garder(); }, niveau(b) { plan.niveau = b.dataset.v; garder(); },
+  sansteleski() { plan.sansTeleski = !plan.sansTeleski; garder(); }, ouvert() { plan.ouvert = !plan.ouvert; garder(); }, calculer,
+  effacer() { plan.resultat = null; carte.montrerParcours(null); cran('haut'); afficher(); },
+  etape(b) { plan.etape = +b.dataset.i; suivreParcours.le = 0; const e = plan.resultat.etapes[plan.etape]; carte.montrerParcours(plan.resultat.etapes, plan.etape); cran('bas'); carte.cadrer([e.trace], hauteur()); garder(); },
+  cadrer() { cran('bas'); carte.cadrer(plan.resultat.etapes.map(e => e.trace), hauteur()); },
+  gpxparcours() { telecharger('Isola 2000 - parcours', plan.resultat.etapes.flatMap(e => e.trace)); dire('Fichier GPX enregistré'); },
+  actualiser() { dire('Lecture du bulletin…'); actualiser().then(() => dire(erreurBulletin ? 'Bulletin indisponible. Réessayez avec du réseau.' : 'Bulletin à jour')); },
+  poser() { poserToit = true; aller('carte'); dire('Touchez la carte à l’endroit de votre hébergement.'); },
+};
+function garder() { const y = contenu.scrollTop, x = contenu.querySelector('.defile')?.scrollLeft; afficher(); contenu.scrollTop = y; const d = contenu.querySelector('.defile'); if (d) d.scrollLeft = x; }
+contenu.onclick = e => { const b = e.target.closest('[data-f]'); if (b) actions[b.dataset.f]?.(b); };
+contenu.oninput = e => { if (e.target.id === 'recherche') { filtre.texte = e.target.value; $('liste').innerHTML = lignesListe(); } };
+contenu.onchange = e => { const { id, value } = e.target; if (id === 'tri') { filtre.tri = value; $('liste').innerHTML = lignesListe(); } if (id === 'de' || id === 'vers') { plan[id] = value; if (value === 'moi' && !position && veille == null) localiser(); } };
+$('onglets').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.vue === vue && !choix && vue !== 'carte') return aller('carte'); choix = null; carte.choisir(null); aller(b.dataset.vue); };
+$('etat-domaine').onclick = () => { choix = null; carte.choisir(null); aller('neige'); };
+$('b-position').onclick = localiser;
+$('b-domaine').onclick = () => { centrer = false; boutonPosition(); carte.cadrer(null, hauteur()); };
+$('b-relief').onclick = e => { const oui = !carte.relief; carte.basculerRelief(oui); e.currentTarget.setAttribute('aria-pressed', oui); };
+addEventListener('resize', () => feuille.dataset.cran !== 'ferme' && cran(feuille.dataset.cran));
+
+/* ---------- démarrage ---------- */
+async function demarrer() {
+  const [s, fond] = await Promise.all([json(`data/${STATION}.json`), json(`data/${STATION}-fond.json`), ...['800 20px "Sofia Sans Extra Condensed"', '600 16px "Sofia Sans"'].map(f => document.fonts.load(f, 'Éa'))]);
+  station = s; objets = new Map([...s.pistes, ...s.remontees].map(o => [o.id, o]));
+  $('nom-station').textContent = s.nom;
+  altitude = await preparerRelief(s);
+  carte = new CarteStation(s, fond);
+  bulletin = lire('bulletin', null); meteo = lire('meteo', null);
+  resumer();
+  graphe = construireGraphe(s);
+  await carte.pret;
+  carte.dessiner(etat);
+  carte.toucher((id, pos) => { if (poserToit) { poserToit = false; placerToit(pos); return dire('Hébergement placé'); } if (id) choisir(id, false); else if (choix) fermer(); });
+  carte.map.on('dragstart', () => { if (centrer) { centrer = false; boutonPosition(); } });
+  if (toit) placerToit(toit);
+  document.body.dataset.pret = 'oui';
+  actualiser();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (bulletin?.lu ?? 0) > 15 * 60e3) actualiser(); });
+  addEventListener('online', actualiser);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+demarrer().catch(e => { console.error(e); $('resume').textContent = 'Impossible de charger la carte. Rechargez la page.'; });

@@ -1,0 +1,164 @@
+@font-face { font-family: 'Sofia Sans'; src: url(../fonts/sofia-sans.woff2) format('woff2'); font-weight: 1 1000; font-display: swap; }
+@font-face { font-family: 'Sofia Sans Extra Condensed'; src: url(../fonts/sofia-sans-extra-condensed.woff2) format('woff2'); font-weight: 1 1000; font-display: swap; }
+
+/* mêmes fichiers, sous un nom dont la carte déduit la graisse */
+@font-face { font-family: 'Signal-Bold'; src: url(../fonts/sofia-sans-extra-condensed.woff2) format('woff2'); font-weight: 1 1000; }
+@font-face { font-family: 'Texte-Semibold'; src: url(../fonts/sofia-sans.woff2) format('woff2'); font-weight: 1 1000; }
+
+:root {
+  --nuit: #12304f;            /* textes, ombre d'altitude */
+  --brume: #56708b;           /* textes secondaires */
+  --neige: #ffffff;
+  --glace: #e8eff6;           /* fonds de commande */
+  --trait: #cfdce8;
+  --balise: #ff5c14;          /* l'orange des jalons de bord droit : action et sélection */
+  --verte: #0b8f55; --bleue: #1667cf; --rouge: #d3263a; --noire: #16191f;
+  --signal: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  --texte: 'Sofia Sans', system-ui, sans-serif;
+  --onglets: calc(62px + env(safe-area-inset-bottom));
+  --ombre: 0 2px 14px rgb(18 48 79 / .2);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+body { font: 500 16px/1.35 var(--texte); color: var(--nuit); background: #dfe8f1; -webkit-tap-highlight-color: transparent; }
+button, select, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 3px solid var(--balise); outline-offset: 2px; }
+[hidden] { display: none !important; }
+h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+
+#carte { position: fixed; inset: 0; }
+.maplibregl-ctrl-bottom-left { bottom: var(--onglets); }
+.maplibregl-ctrl-attrib { font: 500 10px var(--texte); }
+
+/* ---- bandeau */
+#bandeau { position: fixed; z-index: 3; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 78px; display: grid; gap: 8px; justify-items: start; pointer-events: none; }
+#bandeau > * { pointer-events: auto; max-width: 100%; }
+#etat-domaine { display: grid; text-align: left; background: var(--neige); border-radius: 14px; padding: 7px 14px 8px; box-shadow: var(--ombre); }
+#nom-station { font: 800 27px/1 var(--signal); }
+#resume { font-size: 14px; color: var(--brume); }
+#suivi { background: var(--nuit); color: #fff; border-radius: 14px; padding: 9px 14px; box-shadow: var(--ombre); font-size: 14px; }
+#suivi b { display: block; font: 800 24px/1.05 var(--signal); }
+
+/* ---- outils */
+#outils { position: fixed; z-index: 3; right: 10px; top: calc(10px + env(safe-area-inset-top)); display: grid; gap: 8px; }
+#outils button { width: 54px; height: 54px; border-radius: 14px; background: var(--neige); box-shadow: var(--ombre); display: grid; place-items: center; font: 800 23px var(--signal); }
+#outils button[aria-pressed=true] { background: var(--nuit); color: #fff; }
+#b-position[data-etat=suivi] { background: var(--balise) !important; }
+
+/* ---- onglets */
+#onglets { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--onglets); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(4, 1fr); background: var(--neige); border-top: 1px solid var(--trait); }
+#onglets button { display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--brume); }
+#onglets [aria-current] { color: var(--nuit); box-shadow: inset 0 3px var(--balise); }
+
+/* ---- feuille */
+#feuille { position: fixed; z-index: 4; left: 0; right: 0; bottom: var(--onglets); height: var(--h, 0px); background: var(--neige); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 22px rgb(18 48 79 / .18); display: flex; flex-direction: column; transition: height .28s cubic-bezier(.2, .8, .2, 1); overflow: hidden; }
+#feuille.glisse { transition: none; }
+#feuille[data-cran=ferme] { box-shadow: none; visibility: hidden; transition: height .2s, visibility 0s .2s; }
+#poignee { flex: none; height: 26px; display: grid; place-items: center; touch-action: none; }
+#poignee i { width: 44px; height: 5px; border-radius: 3px; background: var(--trait); }
+#contenu { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; }
+.titre { font: 800 34px/1 var(--signal); }
+.sous { color: var(--brume); font-size: 15px; }
+
+/* ---- le jalon : poteau de la couleur de la piste, tête orange comme au bord droit des pistes */
+.jalon { flex: none; width: 9px; align-self: stretch; min-height: 38px; border-radius: 4.5px 4.5px 0 0; background: linear-gradient(var(--balise) 0 10px, var(--c, var(--brume)) 10px); }
+.verte { --c: var(--verte); } .bleue { --c: var(--bleue); } .rouge { --c: var(--rouge); } .noire { --c: var(--noire); }
+.cable { flex: none; width: 9px; align-self: stretch; min-height: 38px; background: radial-gradient(circle at 50% 5px, var(--nuit) 4.5px, transparent 5px), linear-gradient(var(--nuit), var(--nuit)) center / 2px 100% no-repeat; }
+
+/* ---- listes */
+.outils-liste { position: sticky; top: 0; z-index: 1; background: var(--neige); padding: 2px 0 10px; display: grid; gap: 8px; }
+.ligne { display: flex; gap: 8px; align-items: center; }
+.defile { overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
+input[type=search], select { height: 48px; width: 100%; border: 1.5px solid var(--trait); border-radius: 12px; padding: 0 12px; background: var(--neige); font-size: 16px; min-width: 0; }
+.puce { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--glace); font-weight: 650; font-size: 15px; white-space: nowrap; }
+.puce[aria-pressed=true] { background: var(--c, var(--nuit)); color: #fff; }
+.puce.couleur::before { content: ''; display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--c); margin-right: 7px; }
+.puce.couleur[aria-pressed=true]::before { background: #fff; }
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--glace); border-radius: 13px; padding: 4px; gap: 4px; }
+.segments button { min-height: 42px; border-radius: 10px; font-weight: 700; font-size: 15px; }
+.segments [aria-pressed=true] { background: var(--c, var(--neige)); box-shadow: 0 1px 4px rgb(18 48 79 / .2); }
+.niveaux [aria-pressed=true] { color: #fff; }
+.rang { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--trait); }
+.rang > button:first-child { flex: 1; min-width: 0; display: flex; gap: 13px; align-items: center; text-align: left; padding: 10px 0; }
+.rang b { display: block; font: 750 23px/1.05 var(--signal); }
+.rang .sous { font-size: 14px; }
+.rang.fermee .jalon, .rang.fermee .cable { opacity: .35; }
+.rang.fermee b { color: var(--brume); }
+.etat { font-weight: 650; font-size: 14px; white-space: nowrap; }
+.etat.ok { color: #087344; } .etat.non { color: #a81f30; } .etat.nsp { color: var(--brume); }
+.coche { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: var(--trait); border: 1.5px solid var(--trait); }
+.coche svg { stroke-width: 3; }
+.coche[aria-pressed=true] { background: var(--nuit); border-color: var(--nuit); color: #fff; }
+.vide { padding: 28px 0; text-align: center; color: var(--brume); }
+.avance { height: 8px; border-radius: 4px; background: var(--glace); overflow: hidden; }
+.avance i { display: block; height: 100%; background: var(--nuit); }
+
+/* ---- fiche */
+.entete { display: flex; gap: 14px; align-items: stretch; margin-bottom: 12px; }
+.entete > div { flex: 1; min-width: 0; }
+.fermer { flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--glace); display: grid; place-items: center; }
+.profil { width: 100%; height: 118px; stroke: none; display: block; }
+.profil text { font: 650 12px var(--texte); fill: var(--brume); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--brume); margin: 4px 0 12px; }
+.legende i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 10px 12px; margin: 0 0 14px; }
+.chiffres dt { font-size: 13px; color: var(--brume); }
+.chiffres dd { margin: 0; font: 750 25px/1.1 var(--signal); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.action { min-height: 50px; border-radius: 13px; background: var(--glace); font-weight: 700; padding: 0 12px; }
+.action.principale { background: var(--balise); color: #22100a; }
+.action.large { grid-column: 1 / -1; width: 100%; }
+.action[aria-pressed=true] { background: var(--nuit); color: #fff; }
+
+/* ---- parcours */
+.formulaire { display: grid; gap: 12px; }
+.formulaire label, .formulaire .champ { display: grid; gap: 5px; font-size: 14px; font-weight: 650; color: var(--brume); }
+.formulaire select, .formulaire .segments { color: var(--nuit); }
+.bilan { margin: 18px 0 6px; }
+.etapes .rang { align-items: stretch; }
+.etapes .rang.active { background: #fff1ea; margin: 0 -16px; padding: 0 16px; }
+.note { font-size: 13px; color: var(--brume); margin-top: 14px; }
+.note a, .lien { color: #0d56ad; font-weight: 650; }
+
+/* ---- neige */
+.bloc { margin-bottom: 22px; }
+.bloc h3 { font: 800 25px/1.1 var(--signal); margin-bottom: 8px; }
+.hauteurs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hauteur { position: relative; height: 132px; border-radius: 14px; background: #bcd2e6; overflow: hidden; padding: 10px 12px; }
+.hauteur i { position: absolute; left: 0; right: 0; bottom: 0; height: var(--n); background: var(--neige); border-top: 3px solid var(--nuit); }
+.hauteur span, .hauteur strong { position: relative; display: block; }
+.hauteur { border: 1.5px solid var(--trait); }
+.hauteur strong { font: 800 40px/1 var(--signal); }
+.risque { display: flex; align-items: center; gap: 12px; }
+.risque ol { display: flex; gap: 4px; }
+.risque li { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font: 800 21px var(--signal); background: var(--glace); color: var(--brume); }
+.risque li.la { background: var(--r); color: #16191f; outline: 3px solid var(--nuit); outline-offset: -3px; }
+.heures { display: flex; gap: 6px; }
+.heures li { flex: none; width: 66px; padding: 9px 4px; border-radius: 12px; background: var(--glace); text-align: center; font-size: 13px; color: var(--brume); }
+.heures b { display: block; font: 750 26px/1.1 var(--signal); color: var(--nuit); }
+.jours li { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--trait); }
+.jours b { font: 750 22px/1 var(--signal); }
+
+#message { position: fixed; z-index: 6; left: 16px; right: 16px; bottom: calc(var(--onglets) + 14px); margin: auto; max-width: 420px; background: var(--nuit); color: #fff; border-radius: 13px; padding: 13px 16px; font-weight: 600; opacity: 0; transform: translateY(10px); transition: .2s; pointer-events: none; }
+#message.vu { opacity: 1; transform: none; }
+
+/* ---- repères de la carte */
+.moi { width: 26px; height: 26px; border-radius: 50%; background: var(--balise); border: 4px solid #fff; box-shadow: 0 0 0 2px var(--nuit), var(--ombre); }
+.moi.cap::before { content: ''; position: absolute; left: 50%; top: -15px; margin-left: -8px; border: 8px solid transparent; border-top: 0; border-bottom: 12px solid var(--nuit); }
+.toit { width: 34px; height: 34px; border-radius: 10px; background: var(--nuit); color: #fff; border: 2px solid #fff; display: grid; place-items: center; box-shadow: var(--ombre); }
+.toit svg { width: 20px; height: 20px; }
+
+/* ---- grand écran : la feuille devient un volet */
+@media (min-width: 860px) {
+  #feuille { left: 88px; right: auto; bottom: 0; top: 0; width: 400px; height: auto !important; border-radius: 0; transition: none; padding-top: 14px; }
+  #poignee { display: none; }
+  #onglets { top: 0; right: auto; width: 88px; height: auto; grid-template-columns: 1fr; grid-auto-rows: 82px; align-content: start; border: 0; border-right: 1px solid var(--trait); }
+  #onglets [aria-current] { box-shadow: inset 3px 0 var(--balise); }
+  #bandeau { left: 104px; } body.volet #bandeau { left: 504px; }
+  .maplibregl-ctrl-bottom-left { left: 88px; bottom: 0; } body.volet .maplibregl-ctrl-bottom-left { left: 488px; }
+  #message { bottom: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
