@@ -1,6 +1,12 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { nouvelleCle, cleDuLien, creerCoffre, paquet, decouper, lireMessage } from '../js/amis.js';
-test('la clé voyage dans le lien', () => { const c = nouvelleCle(); assert.equal(cleDuLien('https://x.fr/SkiStations/#amis=' + c), c); assert.equal(cleDuLien('https://x.fr/#amis=court'), null); assert.equal(cleDuLien(''), null); });
+import { nouvelleCle, creerLien, lireLien, creerCoffre, paquet, decouper, lireMessage } from '../js/amis.js';
+test('clé et nom voyagent dans le lien', () => {
+  const c = nouvelleCle(), l = creerLien('https://x.fr/SkiStations/', c, 'Les Écureuils & co');
+  assert.deepEqual(lireLien('Viens : ' + l), { cle: c, titre: 'Les Écureuils & co' });
+  assert.equal(lireLien('https://x.fr/#amis=' + c).titre, 'Groupe d’amis'); assert.equal(lireLien('https://x.fr/#amis=court'), null); assert.equal(lireLien(''), null);
+  assert.equal(lireLien('#amis=' + c + '&nom=%E0%A4%A').cle, c); assert.equal(lireLien('#amis=' + c + '&nom=' + 'x'.repeat(200)).titre.length, 24);
+});
+test('chaque groupe a une clé différente de 128 bits', () => { const s = new Set(Array.from({ length: 2000 }, nouvelleCle)); assert.equal(s.size, 2000); for (const c of s) assert.equal(Buffer.from(c, 'base64url').length, 16); });
 test('un message ne s’ouvre qu’avec la clé du groupe', async () => {
   const a = await creerCoffre(nouvelleCle()), b = await creerCoffre(nouvelleCle()), m = await a.fermer({ i: 'x', p: [7.1, 44.1] });
   assert.deepEqual(await a.ouvrir(m), { i: 'x', p: [7.1, 44.1] }); await assert.rejects(b.ouvrir(m)); assert.notEqual(a.sujet, b.sujet);

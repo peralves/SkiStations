@@ -7,7 +7,7 @@ import { plusProche, distance } from './geo.js';
 import { profil, legende } from './profil.js';
 import { telecharger } from './gpx.js';
 import { lire, ecrire } from './stock.js';
-import { nouvelleCle, cleDuLien, rejoindreGroupe } from './amis.js';
+import { nouvelleCle, creerLien, lireLien, nettoyerNom, rejoindreGroupe } from './amis.js';
 import { dessinerQr, scanner } from './qr.js';
 
 const $ = id => document.getElementById(id), contenu = $('contenu'), feuille = $('feuille');
@@ -235,7 +235,8 @@ const amis = new Map();
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const encre = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ENCRES[h % ENCRES.length]; };
 const partage = () => !!groupe?.partage;
-const lien = () => location.origin + location.pathname + '#amis=' + groupe.cle;
+const lien = () => creerLien(location.origin + location.pathname, groupe.cle, groupe.titre);
+const titreGroupe = () => groupe.titre || 'Groupe d’amis';
 const ilya = t => { const m = Math.floor((Date.now() - t) / 60e3); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : 'il y a plus d’un jour'; };
 const marquer = () => document.querySelector('[data-vue=amis]').classList.toggle('partage', partage());
 const enVue = a => a.pos && !a.hors && !a.pause && Date.now() - a.t < 3 * 3600e3;
@@ -271,11 +272,11 @@ function reglerPartage(oui) {
   groupe.partage = oui; ecrire('groupe', groupe); marquer();
   if (oui) { ecouter(); boutonPosition(); annoncer(true); } else liaison?.montrer({ s: 1, t: Date.now() });
 }
-async function entrer(cle) {
+async function entrer({ cle, titre }) {
   const nom = $('prenom').value.trim().slice(0, 14);
   if (!nom) { $('prenom').focus(); return dire('Indiquez votre prénom.'); }
   if (liaison) await quitterGroupe();
-  ecrire('prenom', nom); groupe = { cle, nom, partage: true, depuis: Date.now() }; ecrire('groupe', groupe); invitation = null;
+  ecrire('prenom', nom); groupe = { cle, titre, nom, partage: true, depuis: Date.now() }; ecrire('groupe', groupe); invitation = null;
   await ouvrirGroupe(); afficher();
 }
 async function quitterGroupe() { await liaison?.quitter(); liaison = null; enLigne = false; amis.forEach(a => a.repere?.remove()); amis.clear(); groupe = null; qrVisible = false; ecrire('groupe', null); marquer(); }
@@ -288,11 +289,11 @@ function endroit(a) {
 }
 function vueAmis() {
   const prenom = `<label>Votre prénom<input id="prenom" maxlength="14" autocomplete="given-name" value="${html(lire('prenom', ''))}"></label>`;
-  const note = '<p class="note">Seules les personnes qui ont le lien voient les positions. Elles sont chiffrées sur votre téléphone, puis passent par deux relais publics gratuits. En dehors de la station, votre position n’est pas envoyée. Le partage marche quand l’appli est ouverte, écran allumé, avec du réseau.</p>';
-  if (invitation) return `<h2 class="titre">Rejoindre vos amis</h2><p class="sous" style="margin:6px 0 16px">${groupe ? 'Vous quitterez votre groupe actuel. ' : ''}Vous verrez leur position dans la station, et ils verront la vôtre.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="rejoindre">Rejoindre et partager ma position</button><button class="action" type="button" data-f="refuser">Ne pas rejoindre</button></div>${note}`;
-  if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien ou montrez le QR code, et chacun apparaît sur la carte.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><p class="sous" style="margin-top:10px">Un ami a déjà un groupe ?</p><button class="action" type="button" data-f="scanner">Scanner son QR code</button><label>Ou collez son lien<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
+  const note = '<p class="note">Chaque groupe a sa propre clé secrète, tirée au hasard et contenue dans le lien. Sans ce lien, personne ne peut trouver le groupe ni lire les positions, même en connaissant son nom. Tout est chiffré sur votre téléphone, puis passe par deux relais publics gratuits. En dehors de la station, votre position n’est pas envoyée. Le partage marche quand l’appli est ouverte, écran allumé, avec du réseau.</p>';
+  if (invitation) return `<h2 class="titre">Rejoindre « ${html(invitation.titre)} »</h2><p class="sous" style="margin:6px 0 16px">${groupe ? 'Vous quitterez « ${html(titreGroupe())} ». ' : ''}Vous verrez la position des membres dans la station, et ils verront la vôtre.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="rejoindre">Rejoindre et partager ma position</button><button class="action" type="button" data-f="refuser">Ne pas rejoindre</button></div>${note}`;
+  if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien ou montrez le QR code, et chacun apparaît sur la carte.</p><div class="formulaire"><label>Nom du groupe<input id="titre-groupe" maxlength="24" placeholder="Isola entre amis" autocomplete="off"></label>${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><p class="sous" style="margin-top:10px">Un ami a déjà un groupe ?</p><button class="action" type="button" data-f="scanner">Scanner son QR code</button><label>Ou collez son lien<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
   const l = [...amis.values()].sort((a, b) => b.t - a.t);
-  return `<h2 class="titre">Amis</h2><p class="sous" style="margin:4px 0 14px">${enLigne ? 'Connecté' : 'Pas de connexion. Nouvel essai automatique.'}</p>
+  return `<h2 class="titre">${html(titreGroupe())}</h2><p class="sous" style="margin:4px 0 14px">${enLigne ? 'Connecté' : 'Pas de connexion. Nouvel essai automatique.'}</p>
     <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="montrerqr" aria-expanded="${qrVisible}">${qrVisible ? 'Masquer le QR code' : 'Montrer le QR code'}</button>${qrVisible ? `<div class="cadre-qr">${dessinerQr(lien())}<p>À scanner avec l’appareil photo du téléphone</p></div>` : ''}<button class="action large" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
     ${partage() && !position ? '<p class="sous" style="margin-top:12px">Recherche de votre position…</p>' : partage() && !position.dedans ? '<p class="sous" style="margin-top:12px">Vous êtes hors de la station : vos amis ne voient pas où vous êtes.</p>' : ''}
     <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${ilya(a.t)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien ou montrez le QR code.</li>'}</ul>
@@ -316,14 +317,14 @@ const actions = {
   cadrer() { cran('bas'); carte.cadrer(plan.resultat.etapes.map(e => e.trace), hauteur()); },
   gpxparcours() { telecharger('Isola 2000 - parcours', plan.resultat.etapes.flatMap(e => e.trace)); dire('Fichier GPX enregistré'); },
   actualiser() { dire('Lecture du bulletin…'); actualiser().then(() => dire(erreurBulletin ? 'Bulletin indisponible. Réessayez avec du réseau.' : 'Bulletin à jour')); },
-  creer() { entrer(nouvelleCle()); }, rejoindre() { entrer(invitation); }, refuser() { invitation = null; afficher(); },
-  coller() { const c = cleDuLien($('lien').value); if (!c) return dire('Ce lien n’est pas une invitation SkiStations.'); invitation = c; afficher(); },
+  creer() { const titre = nettoyerNom($('titre-groupe').value); if (!titre) { $('titre-groupe').focus(); return dire('Donnez un nom au groupe.'); } entrer({ cle: nouvelleCle(), titre }); }, rejoindre() { entrer(invitation); }, refuser() { invitation = null; afficher(); },
+  coller() { const c = lireLien($('lien').value); if (!c) return dire('Ce lien n’est pas une invitation SkiStations.'); invitation = c; afficher(); },
   montrerqr() { qrVisible = !qrVisible; if (qrVisible) cran('haut'); garder(); },
   async scanner() {
-    try { const c = await scanner(cleDuLien); if (c) { invitation = c; aller('amis'); } }
+    try { const c = await scanner(lireLien); if (c) { invitation = c; aller('amis'); } }
     catch (e) { dire(e.name === 'NotAllowedError' ? 'Appareil photo refusé. Scannez avec l’appli photo du téléphone, ou collez le lien.' : 'Appareil photo indisponible. Collez le lien à la place.'); }
   },
-  async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite à vous retrouver sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
+  async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite dans le groupe « ${titreGroupe()} » sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
   partager() { reglerPartage(!partage()); garder(); }, async quitter() { await quitterGroupe(); afficher(); dire('Vous avez quitté le groupe'); },
   ami(b) { const a = amis.get(b.dataset.id); centrer = false; boutonPosition(); aller('carte'); carte.map.easeTo({ center: a.pos, zoom: Math.max(15, carte.map.getZoom()) }); },
   retrouver(b) { plan.mode = 'aller'; plan.vers = 'ami:' + b.dataset.id; if (position?.dedans) plan.de = 'moi'; aller('parcours'); calculer(); },
@@ -356,7 +357,7 @@ async function demarrer() {
   carte.map.on('dragstart', () => { if (centrer) { centrer = false; boutonPosition(); } });
   if (toit) placerToit(toit);
   document.body.dataset.pret = 'oui';
-  const inviter = () => { const c = cleDuLien(location.hash); if (!c) return; history.replaceState(null, '', location.pathname + location.search); if (c === groupe?.cle) return aller('amis'); invitation = c; choix = null; carte.choisir(null); aller('amis'); };
+  const inviter = () => { const c = lireLien(location.hash); if (!c) return; history.replaceState(null, '', location.pathname + location.search); if (c.cle === groupe?.cle) return aller('amis'); invitation = c; choix = null; carte.choisir(null); aller('amis'); };
   if (groupe && Date.now() - groupe.depuis > JOURS) { groupe = null; ecrire('groupe', null); }
   if (groupe) ouvrirGroupe();
   inviter(); addEventListener('hashchange', inviter);

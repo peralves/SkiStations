@@ -7,8 +7,16 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = o => btoa(String.fromCharCode(...o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 export const nouvelleCle = () => b64(crypto.getRandomValues(new Uint8Array(16)));
-/** Retrouve la clé dans un lien d'invitation, ou renvoie null. */
-export const cleDuLien = texte => texte?.match(/#amis=([\w-]{22})(?![\w-])/)?.[1] ?? null;
+export const nettoyerNom = (s, max = 24) => [...String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').trim()].slice(0, max).join('');
+/** Lien d'invitation : la clé (128 bits tirés au hasard) sépare les groupes, le nom ne sert qu'à l'affichage. */
+export const creerLien = (base, cle, titre) => `${base}#amis=${cle}${titre ? '&nom=' + encodeURIComponent(titre) : ''}`;
+/** Lit un lien d'invitation : { cle, titre }, ou null. */
+export function lireLien(texte) {
+  const m = texte?.match(/#amis=([\w-]{22})(?![\w-])(?:&nom=([^&#\s]*))?/);
+  if (!m) return null;
+  let titre = ''; try { titre = nettoyerNom(decodeURIComponent(m[2] ?? '')); } catch { /* nom abîmé : on garde la clé */ }
+  return { cle: m[1], titre: titre || 'Groupe d’amis' };
+}
 
 export async function creerCoffre(cle) {
   const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s + ':' + cle)));
