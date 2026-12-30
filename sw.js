@@ -1,6 +1,6 @@
 // Garde toute l'appli sur le téléphone. VERSION est l'empreinte des fichiers : `npm run version` la met à jour.
-const VERSION = '23decc69d864';
-const FICHIERS = ["./","css/app.css","data/isola-2000-fond.json","data/isola-2000-relief.bin","data/isola-2000.json","fonts/sofia-sans-extra-condensed.woff2","fonts/sofia-sans.woff2","icons/icone-192.png","icons/icone-512.png","icons/icone.svg","js/amis.js","js/app.js","js/bulletin.js","js/carte.js","js/geo.js","js/gpx.js","js/itineraire.js","js/meteo.js","js/profil.js","js/relief.js","js/stock.js","manifest.webmanifest","vendor/maplibre-gl-worker.mjs","vendor/maplibre-gl.css","vendor/maplibre-gl.mjs"];
+const VERSION = '92179b2b15ae';
+const FICHIERS = ["./","css/app.css","data/isola-2000-fond.json","data/isola-2000-relief.bin","data/isola-2000.json","fonts/sofia-sans-extra-condensed.woff2","fonts/sofia-sans.woff2","icons/icone-192.png","icons/icone-512.png","icons/icone.svg","js/amis.js","js/app.js","js/bulletin.js","js/carte.js","js/geo.js","js/gpx.js","js/itineraire.js","js/meteo.js","js/profil.js","js/qr.js","js/relief.js","js/stock.js","manifest.webmanifest","vendor/jsqr.js","vendor/maplibre-gl-worker.mjs","vendor/maplibre-gl.css","vendor/maplibre-gl.mjs","vendor/qrcode.mjs"];
 const CACHE = 'skistations-' + VERSION;
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('skistations-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));

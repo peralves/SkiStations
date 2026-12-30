@@ -1,0 +1,39 @@
+// QR code : affichage et lecture par l'appareil photo.
+import qrcode from '../vendor/qrcode.mjs';
+
+export function dessinerQr(texte) {
+  const q = qrcode(0, 'M'); q.addData(texte); q.make();
+  const n = q.getModuleCount(), m = 4; let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + m} ${y + m}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" role="img" aria-label="QR code d’invitation" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n + 2 * m}v${n + 2 * m}H0z"/><path fill="#000" d="${d}"/></svg>`;
+}
+
+/** Fonction qui lit un QR code dans une vidéo : lecteur du téléphone s'il existe, sinon jsQR. */
+async function lecteur() {
+  try {
+    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const b = new BarcodeDetector({ formats: ['qr_code'] }); return async v => (await b.detect(v))[0]?.rawValue ?? null; }
+  } catch { /* on passe à jsQR */ }
+  if (!window.jsQR) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'vendor/jsqr.js'; s.onload = ok; s.onerror = ko; document.head.append(s); });
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+  return async v => { const k = Math.min(1, 640 / v.videoWidth); c.width = v.videoWidth * k; c.height = v.videoHeight * k; x.drawImage(v, 0, 0, c.width, c.height); const i = x.getImageData(0, 0, c.width, c.height); return window.jsQR(i.data, c.width, c.height)?.data ?? null; };
+}
+
+/** Ouvre l'appareil photo. `accepter(texte)` renvoie une valeur si le code convient. Renvoie cette valeur, ou null si l'on ferme. */
+export async function scanner(accepter) {
+  const flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  const d = document.createElement('dialog'); d.id = 'scanner'; d.setAttribute('aria-label', 'Scanner un QR code');
+  d.innerHTML = '<video playsinline muted></video><div class="viseur"></div><p role="status">Placez le QR code dans le cadre</p><button class="action" type="button">Annuler</button>';
+  document.body.append(d); d.showModal();
+  const v = d.querySelector('video'); let fini = false, resultat = null;
+  const ferme = new Promise(r => { d.onclose = r; }); d.querySelector('button').onclick = () => d.close();
+  try {
+    v.srcObject = flux; v.play().catch(() => { });
+    ferme.then(() => { fini = true; });
+    const lire = await lecteur();
+    while (!fini) {
+      if (v.videoWidth) { const t = await lire(v).catch(() => null); if (t && !fini) { resultat = accepter(t); if (resultat) break; d.querySelector('p').textContent = 'Ce QR code n’est pas une invitation SkiStations'; } }
+      await new Promise(r => setTimeout(r, 200));
+    }
+  } finally { flux.getTracks().forEach(t => t.stop()); if (d.open) d.close(); d.remove(); }
+  return resultat;
+}

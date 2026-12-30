@@ -34,6 +34,7 @@ Le GPS et l'installation demandent une adresse `https` (ou `localhost`). Avec Gi
 | `js/relief.js` | tuiles d'altitude fabriquées sur place |
 | `js/itineraire.js` | graphe du domaine, itinéraires et boucles |
 | `js/amis.js` | positions entre amis : chiffrement et relais MQTT |
+| `js/qr.js` | QR code d'invitation : affichage et lecture |
 | `js/bulletin.js` | lecture du bulletin de la station |
 | `tools/build_station.py` | préparation des données d'une station |
 | `data/` | données générées, à ne pas modifier à la main |
@@ -54,5 +55,5 @@ Ajouter son entrée dans `STATIONS` (`tools/build_station.py`), lancer l'outil s
 - Pistes, remontées, routes, sommets : © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL. `data/isola-2000*.json` est une base dérivée, sous la même licence.
 - Relief et bâtiments : IGN, RGE ALTI et BD TOPO, Licence Ouverte 2.0.
 - Ces données ont été extraites du jeu déjà préparé par [theogoogle/isola-2000-map](https://github.com/theogoogle/isola-2000-map), dont les fonctions ont aussi inspiré ce projet. Son code n'est pas repris.
-- [MapLibre GL JS](https://maplibre.org), licence BSD 3 clauses. Police Sofia Sans, licence OFL.
+- [MapLibre GL JS](https://maplibre.org), licence BSD 3 clauses. [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), licence MIT. [jsQR](https://github.com/cozmo/jsQR), licence Apache 2.0. Police Sofia Sans, licence OFL.
 - Météo : [Open-Meteo](https://open-meteo.com), CC BY 4.0, usage non commercial.

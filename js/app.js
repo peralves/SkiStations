@@ -8,6 +8,7 @@ import { profil, legende } from './profil.js';
 import { telecharger } from './gpx.js';
 import { lire, ecrire } from './stock.js';
 import { nouvelleCle, cleDuLien, rejoindreGroupe } from './amis.js';
+import { dessinerQr, scanner } from './qr.js';
 
 const $ = id => document.getElementById(id), contenu = $('contenu'), feuille = $('feuille');
 const STATION = 'isola-2000';
@@ -229,7 +230,7 @@ function placerToit(pos) { toit = pos; ecrire('toit', pos); repereToit ??= carte
 /* ---------- amis ---------- */
 const MOI = lire('moi', null) ?? (() => { const i = nouvelleCle(); ecrire('moi', i); return i; })();
 const JOURS = 7 * 86400e3, ENCRES = ['#7a2fb5', '#a8327a', '#0c6f7c', '#8a4b08', '#3b4cc0', '#5c6410'];
-let groupe = lire('groupe', null), invitation = null, liaison = null, enLigne = false, envoi = 0;
+let groupe = lire('groupe', null), invitation = null, liaison = null, enLigne = false, envoi = 0, qrVisible = false;
 const amis = new Map();
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const encre = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ENCRES[h % ENCRES.length]; };
@@ -277,7 +278,7 @@ async function entrer(cle) {
   ecrire('prenom', nom); groupe = { cle, nom, partage: true, depuis: Date.now() }; ecrire('groupe', groupe); invitation = null;
   await ouvrirGroupe(); afficher();
 }
-async function quitterGroupe() { await liaison?.quitter(); liaison = null; enLigne = false; amis.forEach(a => a.repere?.remove()); amis.clear(); groupe = null; ecrire('groupe', null); marquer(); }
+async function quitterGroupe() { await liaison?.quitter(); liaison = null; enLigne = false; amis.forEach(a => a.repere?.remove()); amis.clear(); groupe = null; qrVisible = false; ecrire('groupe', null); marquer(); }
 function endroit(a) {
   if (a.pause) return 'Ne partage pas sa position';
   if (a.hors) return 'Hors du domaine';
@@ -289,12 +290,12 @@ function vueAmis() {
   const prenom = `<label>Votre prénom<input id="prenom" maxlength="14" autocomplete="given-name" value="${html(lire('prenom', ''))}"></label>`;
   const note = '<p class="note">Seules les personnes qui ont le lien voient les positions. Elles sont chiffrées sur votre téléphone, puis passent par deux relais publics gratuits. En dehors de la station, votre position n’est pas envoyée. Le partage marche quand l’appli est ouverte, écran allumé, avec du réseau.</p>';
   if (invitation) return `<h2 class="titre">Rejoindre vos amis</h2><p class="sous" style="margin:6px 0 16px">${groupe ? 'Vous quitterez votre groupe actuel. ' : ''}Vous verrez leur position dans la station, et ils verront la vôtre.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="rejoindre">Rejoindre et partager ma position</button><button class="action" type="button" data-f="refuser">Ne pas rejoindre</button></div>${note}`;
-  if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien, et chacun apparaît sur la carte.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><label>Vous avez reçu un lien ?<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
+  if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien ou montrez le QR code, et chacun apparaît sur la carte.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><p class="sous" style="margin-top:10px">Un ami a déjà un groupe ?</p><button class="action" type="button" data-f="scanner">Scanner son QR code</button><label>Ou collez son lien<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
   const l = [...amis.values()].sort((a, b) => b.t - a.t);
   return `<h2 class="titre">Amis</h2><p class="sous" style="margin:4px 0 14px">${enLigne ? 'Connecté' : 'Pas de connexion. Nouvel essai automatique.'}</p>
-    <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
+    <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="montrerqr" aria-expanded="${qrVisible}">${qrVisible ? 'Masquer le QR code' : 'Montrer le QR code'}</button>${qrVisible ? `<div class="cadre-qr">${dessinerQr(lien())}<p>À scanner avec l’appareil photo du téléphone</p></div>` : ''}<button class="action large" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
     ${partage() && !position ? '<p class="sous" style="margin-top:12px">Recherche de votre position…</p>' : partage() && !position.dedans ? '<p class="sous" style="margin-top:12px">Vous êtes hors de la station : vos amis ne voient pas où vous êtes.</p>' : ''}
-    <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${ilya(a.t)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien à vos amis.</li>'}</ul>
+    <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${ilya(a.t)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien ou montrez le QR code.</li>'}</ul>
     <button class="action large" style="margin-top:14px" type="button" data-f="quitter">Quitter le groupe</button>${note}`;
 }
 
@@ -317,6 +318,11 @@ const actions = {
   actualiser() { dire('Lecture du bulletin…'); actualiser().then(() => dire(erreurBulletin ? 'Bulletin indisponible. Réessayez avec du réseau.' : 'Bulletin à jour')); },
   creer() { entrer(nouvelleCle()); }, rejoindre() { entrer(invitation); }, refuser() { invitation = null; afficher(); },
   coller() { const c = cleDuLien($('lien').value); if (!c) return dire('Ce lien n’est pas une invitation SkiStations.'); invitation = c; afficher(); },
+  montrerqr() { qrVisible = !qrVisible; if (qrVisible) cran('haut'); garder(); },
+  async scanner() {
+    try { const c = await scanner(cleDuLien); if (c) { invitation = c; aller('amis'); } }
+    catch (e) { dire(e.name === 'NotAllowedError' ? 'Appareil photo refusé. Scannez avec l’appli photo du téléphone, ou collez le lien.' : 'Appareil photo indisponible. Collez le lien à la place.'); }
+  },
   async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite à vous retrouver sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
   partager() { reglerPartage(!partage()); garder(); }, async quitter() { await quitterGroupe(); afficher(); dire('Vous avez quitté le groupe'); },
   ami(b) { const a = amis.get(b.dataset.id); centrer = false; boutonPosition(); aller('carte'); carte.map.easeTo({ center: a.pos, zoom: Math.max(15, carte.map.getZoom()) }); },
