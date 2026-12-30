@@ -1,5 +1,5 @@
 // Carte MapLibre : style, couches et repères. Tout vient de fichiers locaux.
-import { Map as Carte, Marker, AttributionControl, setWorkerUrl } from '../vendor/maplibre-gl.mjs';
+import { Map as Carte, Marker, setWorkerUrl } from '../vendor/maplibre-gl.mjs';
 import { emprise } from './geo.js';
 
 setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
@@ -28,7 +28,6 @@ export class CarteStation {
         layers: this.couches(),
       },
     });
-    this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · relief et bâtiments IGN' }), 'bottom-left');
     this.map.touchZoomRotate.enable();
     this.pret = new Promise(r => this.map.once('load', r)).then(() => this.fleches());
   }
@@ -91,7 +90,7 @@ export class CarteStation {
   montrerParcours(etapes, active = 0) { this.map.getSource('parcours').setData(etapes ? collection(etapes.map((e, i) => trait(e.trace, { faite: i < active }))) : VIDE); }
 
   marges(bas = 0) {
-    return innerWidth >= 860 ? { top: 40, bottom: 40, right: 90, left: document.body.classList.contains('volet') ? 540 : 130 } : { top: 104, right: 74, left: 24, bottom: Math.max(bas, 82) + 24 };
+    return innerWidth >= 860 ? { top: 40, bottom: 40, right: 90, left: document.body.classList.contains('volet') ? 540 : 130 } : { top: 104, right: 74, left: 24, bottom: Math.max(bas, 96) + 24 };
   }
   cadrer(traces, bas) { this.map.fitBounds(traces ? emprise(traces) : this.bornes, { padding: this.marges(bas), maxZoom: 15.5, pitch: this.relief ? 55 : 0, bearing: this.map.getBearing(), duration: 700 }); }
 

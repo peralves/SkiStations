@@ -54,7 +54,7 @@ async function actualiser() {
 }
 
 /* ---------- feuille ---------- */
-const crans = { ferme: () => 0, bas: () => Math.min(innerHeight * 0.55, 474), haut: () => innerHeight - 84 };
+const crans = { ferme: () => 0, bas: () => Math.min(innerHeight * 0.57, 488), haut: () => innerHeight - 84 };
 function cran(c) {
   feuille.dataset.cran = c; feuille.style.setProperty('--h', crans[c]() + 'px');
   document.body.classList.toggle('volet', c !== 'ferme');

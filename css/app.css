@@ -14,7 +14,7 @@
   --verte: #12805a; --bleue: #2560b8; --rouge: #bd2a3f; --noire: #14161c;
   --titre: 'Jost', 'Futura', 'Century Gothic', sans-serif;
   --texte: 'Instrument Sans', system-ui, sans-serif;
-  --quai: calc(82px + env(safe-area-inset-bottom));   /* place prise par la barre du bas */
+  --quai: calc(96px + env(safe-area-inset-bottom));   /* place prise par la barre du bas */
   --ombre: 0 1px 2px rgb(22 28 45 / .08), 0 8px 28px rgb(22 28 45 / .14);
 }
 * { box-sizing: border-box; }
@@ -30,8 +30,6 @@ ul, ol { list-style: none; }
 b { font-weight: 600; }
 
 #carte { position: fixed; inset: 0; }
-.maplibregl-ctrl-bottom-left { bottom: var(--quai); left: 2px; }
-.maplibregl-ctrl-attrib { font: 450 10px var(--texte); }
 
 /* ---- bandeau */
 #bandeau { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 76px; display: grid; gap: 8px; justify-items: start; pointer-events: none; }
@@ -57,11 +55,15 @@ b { font-weight: 600; }
 #outils button:focus-visible { outline-offset: -4px; }
 
 /* ---- barre du bas */
-#onglets { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 64px; max-width: 520px; margin: auto; padding: 0 6px; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--encre); border-radius: 24px; box-shadow: 0 10px 34px rgb(22 28 45 / .34); }
+#onglets { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); height: 64px; max-width: 520px; margin: auto; padding: 0 6px; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--encre); border-radius: 24px; box-shadow: 0 10px 34px rgb(22 28 45 / .34); }
 #onglets button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: rgb(255 255 255 / .68); }
 #onglets [aria-current] { color: #fff; }
 #onglets [aria-current]::before { content: ''; position: absolute; bottom: 5px; width: 18px; height: 2.5px; border-radius: 2px; background: var(--aube); }
 #onglets .partage::after { content: ''; position: absolute; top: 9px; left: calc(50% + 11px); width: 10px; height: 10px; border-radius: 50%; background: var(--aube); border: 2px solid var(--encre); }
+
+/* ---- sources, sous la barre */
+#credits { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(5px + env(safe-area-inset-bottom)); text-align: center; font-size: 10.5px; line-height: 14px; color: #4a5267; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; }
+#credits a { color: inherit; }
 
 /* ---- feuille */
 #feuille { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; height: var(--h, 0px); background: var(--neige); border-radius: 28px 28px 0 0; box-shadow: 0 -2px 40px rgb(22 28 45 / .16); display: flex; flex-direction: column; transition: height .34s cubic-bezier(.22, .9, .24, 1); overflow: hidden; }
@@ -200,7 +202,7 @@ input[type=search], select, .formulaire input, .champ-lien input { height: 50px;
   #onglets { left: 16px; right: auto; top: 16px; bottom: auto; width: 80px; height: auto; margin: 0; padding: 8px 0; grid-template-columns: 1fr; grid-auto-rows: 74px; }
   #bandeau { left: 112px; top: 16px; } body.volet #bandeau { left: 528px; }
   #outils { top: 16px; right: 16px; }
-  .maplibregl-ctrl-bottom-left { left: 104px; bottom: 4px; } body.volet .maplibregl-ctrl-bottom-left { left: 520px; }
+  #credits { left: 12px; right: auto; width: 88px; top: 410px; bottom: auto; line-height: 1.35; }
   #message { bottom: 28px; }
 }
 @media (max-width: 359px) { #contenu { padding-left: 16px; padding-right: 16px; } #onglets button { font-size: 11px; } }
