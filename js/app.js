@@ -127,16 +127,17 @@ const retenues = () => station.pistes.filter(passe);
 const nbPistes = n => n + ' piste' + (n > 1 ? 's' : '');
 function redessiner() {
   carte.dessiner(etat, passe);
-  const actif = filtreActif(), b = $('filtre-actif'); $('b-filtre').classList.toggle('actif', actif);
+  const actif = filtreActif(), b = $('filtre-actif'); $('b-filtre').classList.toggle('actif', actif); $('outils').classList.toggle('filtre', actif);
   b.hidden = !actif; if (actif) { b.innerHTML = `${nbPistes(retenues().length)} sur ${station.pistes.length}${ICONES.croix}`; b.setAttribute('aria-label', `Filtre actif, ${nbPistes(retenues().length)}. Effacer le filtre`); }
 }
 /** Après un changement de filtre : carte, compteur, puis cadrage sur les pistes retenues. */
 function filtrer(rendre = true) {
-  redessiner(); if (rendre) garder(); else { $('liste').innerHTML = lignesListe(); const c = $('compte-filtre'); if (c) { c.textContent = texteCompte(); $('effacer-filtre').hidden = !filtreActif(); } }
+  redessiner(); if (rendre) garder(); else { $('liste').innerHTML = lignesListe(); const c = $('compte-filtre'); if (c) c.innerHTML = texteCompte(); if ($('effacer-filtre')) $('effacer-filtre').hidden = !filtreActif(); }
   clearTimeout(filtrer.t); filtrer.t = setTimeout(() => { const l = retenues(); if (vue === 'filtre' && l.length && filtreActif()) carte.cadrer(l.map(p => p.trace), hauteur()); }, 350);
 }
 function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, longueur: 0, texte: '' }); redessiner(); }
-const texteCompte = () => { const n = retenues().length; return n ? `${nbPistes(n)} sur ${station.pistes.length}` : 'Aucune piste'; };
+/** « 12 / 44 pistes » : ce que montre la liste, sur le total. */
+const texteCompte = () => { const P = filtre.genre === 'pistes'; return `<b>${listeFiltree().length}</b> / ${station[filtre.genre].length} ${P ? 'pistes' : 'remontées'}`; };
 const pucesCouleur = () => NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('');
 const pucesEtat = () => puce('ouvertes', 'Ouvertes', filtre.ouvertes) + puce('damees', 'Damées', filtre.damees) + puce('reste', 'À faire', filtre.reste) + puce('favoris', 'Favoris', filtre.favoris);
 const texteLongueur = m => m ? 'au moins ' + km(m) : 'toutes';
@@ -146,12 +147,12 @@ function curseurLongueur() {
 }
 function vueFiltre() {
   filtre.genre = 'pistes';
-  return `<div class="entete"><div><h2 class="compte" id="compte-filtre" aria-live="polite">${texteCompte()}</h2><p class="sous">Les autres restent en gris sur la carte</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer le filtre">${ICONES.croix}</button></div>
-    <div class="formulaire"><input type="search" id="recherche" placeholder="Nom de la piste" aria-label="Nom de la piste" value="${html(filtre.texte)}">
-    <div class="ligne defile">${pucesCouleur()}</div><div class="ligne defile">${pucesEtat()}</div>
+  return `<div class="entete"><div><h2 class="compte">Filtrer les pistes</h2><p class="sous">Les autres restent en gris sur la carte</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer le filtre">${ICONES.croix}</button></div>
+    <div class="formulaire"><div class="ligne defile">${pucesCouleur()}</div><div class="ligne defile">${pucesEtat()}</div>
     <div class="champ">Pente la plus forte${segments('pente', [[0, 'Toutes'], [30, '≤ 30 %'], [40, '≤ 40 %'], [50, '≤ 50 %']], filtre.pente)}</div>
     ${curseurLongueur()}
-    <button class="action" id="effacer-filtre" type="button" data-f="effacerfiltre" ${filtreActif() ? '' : 'hidden'}>Tout effacer</button></div><ul id="liste" style="margin-top:14px">${lignesListe()}</ul>`;
+    <button class="action" id="effacer-filtre" type="button" data-f="effacerfiltre" ${filtreActif() ? '' : 'hidden'}>Tout effacer</button></div>
+    <div class="barre-liste"><input type="search" id="recherche" placeholder="Nom de la piste" aria-label="Nom de la piste" value="${html(filtre.texte)}"><p id="compte-filtre" aria-live="polite">${texteCompte()}</p></div><ul id="liste" class="longue">${lignesListe()}</ul>`;
 }
 const lignesListe = () => { const l = listeFiltree(); return l.length ? l.map(o => rang(o, o.couleur ? `<button class="coche" type="button" data-f="cocher" data-id="${o.id}" aria-pressed="${faites.has(o.id)}" aria-label="${o.nom} : piste faite">${ICONES.coche}</button>` : '')).join('') : '<li class="vide">Aucun résultat. Retirez un filtre pour élargir la liste.</li>'; };
 const puce = (f, t, on, c = '') => `<button class="puce ${c}" type="button" data-f="${f}" aria-pressed="${on}">${t}</button>`;
@@ -161,7 +162,8 @@ function vuePistes() {
   return `<div class="outils-liste">${segments('genre', [['pistes', 'Pistes'], ['remontees', 'Remontées']], filtre.genre)}
     <div class="ligne"><input type="search" id="recherche" placeholder="Chercher" aria-label="Chercher un nom" value="${html(P ? filtre.texte : filtre.texteRemontees)}">${P ? `<select id="tri" aria-label="Trier">${[['couleur', 'Par couleur'], ['nom', 'Par nom'], ['longueur', 'Plus longues'], ['douce', 'Plus douces'], ['raide', 'Plus raides']].map(([k, t]) => `<option value="${k}" ${k === filtre.tri ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}</div>
     <div class="ligne defile">${P ? pucesCouleur() + pucesEtat() : puce('remouvertes', 'Ouvertes', filtre.remOuvertes)}</div></div>
-    ${P ? `<p class="sous" id="compte">${n} piste${n > 1 ? 's' : ''} faite${n > 1 ? 's' : ''} sur ${station.pistes.length}</p><div class="avance"><i style="width:${n / station.pistes.length * 100}%"></i></div>` : ''}
+    <div class="entre"><p id="compte-filtre" aria-live="polite">${texteCompte()}</p>${P ? `<p class="sous">${n} faite${n > 1 ? 's' : ''}</p>` : ''}</div>
+    ${P ? `<div class="avance"><i style="width:${n / station.pistes.length * 100}%"></i></div>` : ''}
     <ul id="liste" style="margin-top:10px">${lignesListe()}</ul>`;
 }
 
@@ -273,7 +275,7 @@ const partage = () => !!groupe?.partage;
 const lien = () => creerLien(location.origin + location.pathname, groupe.cle, groupe.titre);
 const titreGroupe = () => groupe.titre || 'Groupe d’amis';
 const ilya = t => { const m = Math.floor((Date.now() - t) / 60e3); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : 'il y a plus d’un jour'; };
-const marquer = () => document.querySelector('[data-vue=amis]').classList.toggle('partage', partage());
+const marquer = () => { document.querySelector('[data-vue=amis]').classList.toggle('partage', partage()); $('onglets').classList.toggle('partage', partage()); };
 const enVue = a => a.pos && !a.hors && !a.pause && Date.now() - a.t < 3 * 3600e3;
 
 async function ouvrirGroupe() {
@@ -373,17 +375,24 @@ const actions = {
 };
 function garder() { const y = contenu.scrollTop, x = [...contenu.querySelectorAll('.defile')].map(d => d.scrollLeft); afficher(); contenu.scrollTop = y; contenu.querySelectorAll('.defile').forEach((d, i) => { d.scrollLeft = x[i] ?? 0; }); }
 contenu.onclick = e => { const b = e.target.closest('[data-f]'); if (b) actions[b.dataset.f]?.(b); };
-contenu.addEventListener('focusin', e => { if (e.target.id === 'lien-groupe') e.target.select(); });
+contenu.addEventListener('focusin', e => {
+  if (e.target.id === 'recherche' && vue === 'filtre') { cran('haut'); setTimeout(() => { const b = contenu.querySelector('.barre-liste'); if (b) contenu.scrollTop += b.getBoundingClientRect().top - contenu.getBoundingClientRect().top; }, 360); }
+  if (e.target.id === 'lien-groupe') e.target.select(); });
 contenu.oninput = e => {
   if (e.target.id === 'longueur') {
     const c = e.target; filtre.longueur = +c.value; c.style.setProperty('--p', c.value / c.max * 100 + '%');
     $('valeur-longueur').textContent = texteLongueur(filtre.longueur); c.setAttribute('aria-valuetext', texteLongueur(filtre.longueur)); filtrer(false);
   }
-  if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); } } };
+  if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); $('compte-filtre').innerHTML = texteCompte(); } } };
 contenu.onchange = async e => { const { id, value } = e.target;
   if (id === 'photo-qr') { const f = e.target.files[0]; if (!f) return; const c = lireLien(await lirePhoto(f).catch(() => null)); if (!c) return dire('Aucune invitation trouvée sur cette photo. Reprenez-la de plus près.'); scanEchec = ''; invitation = c; return aller('amis'); }
   if (id === 'tri') { filtre.tri = value; $('liste').innerHTML = lignesListe(); } if (id === 'de' || id === 'vers') { plan[id] = value; if (value === 'moi' && !position && veille == null) localiser(); } };
-$('onglets').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.vue === vue && !choix && vue !== 'carte') return aller('carte'); choix = null; carte.choisir(null); aller(b.dataset.vue); };
+for (const [bouton, bloc, nom] of [['b-reduire-menu', 'onglets', 'le menu'], ['b-reduire-outils', 'outils', 'les outils']]) {
+  const regler = r => { $(bloc).classList.toggle('reduit', r); $(bouton).setAttribute('aria-expanded', !r); $(bouton).setAttribute('aria-label', (r ? 'Rouvrir ' : 'Réduire ') + nom); };
+  regler(lire('reduit.' + bloc, false));
+  $(bouton).onclick = e => { e.stopPropagation(); const r = !$(bloc).classList.contains('reduit'); regler(r); ecrire('reduit.' + bloc, r); };
+}
+$('onglets').onclick = e => { const b = e.target.closest('button[data-vue]'); if (!b) return; if (b.dataset.vue === vue && !choix && vue !== 'carte') return aller('carte'); choix = null; carte.choisir(null); aller(b.dataset.vue); };
 $('etat-domaine').onclick = () => { choix = null; carte.choisir(null); aller('neige'); };
 $('b-position').onclick = localiser;
 $('b-filtre').onclick = () => { if (vue === 'filtre') return aller('carte'); choix = null; aller('filtre'); };

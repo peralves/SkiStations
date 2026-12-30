@@ -55,11 +55,29 @@ b { font-weight: 600; }
 #outils button:focus-visible { outline-offset: -4px; }
 
 /* ---- barre du bas */
-#onglets { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); height: 64px; max-width: 520px; margin: auto; padding: 0 6px; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--encre); border-radius: 24px; box-shadow: 0 10px 34px rgb(22 28 45 / .34); }
+#onglets { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); height: 64px; max-width: 520px; margin: auto; padding: 0 6px; display: grid; grid-template-columns: repeat(5, 1fr) 36px; background: var(--encre); border-radius: 24px; box-shadow: 0 10px 34px rgb(22 28 45 / .34); }
 #onglets button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: rgb(255 255 255 / .68); }
 #onglets [aria-current] { color: #fff; }
 #onglets [aria-current]::before { content: ''; position: absolute; bottom: 5px; width: 18px; height: 2.5px; border-radius: 2px; background: var(--aube); }
-#onglets .partage::after { content: ''; position: absolute; top: 9px; left: calc(50% + 11px); width: 10px; height: 10px; border-radius: 50%; background: var(--aube); border: 2px solid var(--encre); }
+#onglets .partage::after, #onglets.reduit.partage::after { content: ''; position: absolute; top: 9px; left: calc(50% + 11px); width: 10px; height: 10px; border-radius: 50%; background: var(--aube); border: 2px solid var(--encre); }
+
+/* ---- menus réduits */
+.reduire svg { width: 18px; height: 18px; transition: transform .2s; }
+#outils .reduire { height: 40px; color: var(--ardoise); }
+#outils .reduire svg { transform: rotate(180deg); }
+#outils.reduit .reduire svg { transform: none; }
+#outils.reduit button:not(.reduire, #b-position) { display: none; }
+#outils.reduit #b-position { border-top: 0; }
+#outils.reduit.filtre .reduire::after { content: ''; position: absolute; top: 9px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--aube); }
+#onglets.reduit { left: auto; right: 12px; width: 92px; height: 54px; margin: 0; grid-template-columns: 1fr 36px; border-radius: 27px; font-size: 0; }
+#onglets.reduit button:not(.reduire, [aria-current]) { display: none; }
+#onglets.reduit [aria-current] { font-size: 0; gap: 0; }
+#onglets.reduit [aria-current]::before { display: none; }
+#onglets.reduit .reduire { position: static; color: #fff; }
+#onglets.reduit .reduire::before { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: 27px; }   /* toute la pastille rouvre le menu */
+#onglets.reduit .reduire svg { transform: rotate(180deg); }
+#onglets.reduit.partage::after { left: auto; right: 4px; top: 2px; }
+#onglets.reduit .partage::after { display: none; }
 
 /* ---- sources, sous la barre */
 #credits { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(5px + env(safe-area-inset-bottom)); text-align: center; font-size: 10.5px; line-height: 14px; color: #4a5267; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; }
@@ -116,6 +134,12 @@ input[type=search], select, .formulaire input, .champ-lien input { height: 50px;
 
 
 .compte { font: 450 26px/1.15 var(--titre); }
+
+.barre-liste { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; background: var(--neige); padding: 16px 0 10px; }
+#compte-filtre { font-size: 14.5px; color: var(--ardoise); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#compte-filtre b { font: 500 21px/1 var(--titre); color: var(--encre); }
+.entre { display: flex; justify-content: space-between; align-items: baseline; }
+.longue { min-height: 70vh; }
 
 /* ---- curseur */
 .curseur span { display: flex; justify-content: space-between; align-items: baseline; }
@@ -213,7 +237,11 @@ input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2.5px solid var
   #onglets { left: 16px; right: auto; top: 16px; bottom: auto; width: 80px; height: auto; margin: 0; padding: 8px 0; grid-template-columns: 1fr; grid-auto-rows: 74px; }
   #bandeau { left: 112px; top: 16px; } body.volet #bandeau { left: 528px; }
   #outils { top: 16px; right: 16px; }
-  #credits { left: 12px; right: auto; width: 88px; top: 410px; bottom: auto; line-height: 1.35; }
+  #onglets .reduire { height: 40px; align-self: center; }
+  #onglets { grid-auto-rows: auto; } #onglets button[data-vue] { height: 74px; }
+  #onglets.reduit { left: 16px; right: auto; width: 80px; height: 100px; grid-template-columns: 1fr; border-radius: 24px; } #onglets.reduit button[data-vue] { height: 48px; }
+  #onglets.reduit .reduire svg, #onglets .reduire svg { transform: rotate(180deg); } #onglets.reduit .reduire svg { transform: none; }
+  #credits { left: 12px; right: auto; width: 88px; top: 452px; bottom: auto; line-height: 1.35; }
   #message { bottom: 28px; }
 }
 @media (max-width: 359px) { #contenu { padding-left: 16px; padding-right: 16px; } #onglets button { font-size: 11px; } }
