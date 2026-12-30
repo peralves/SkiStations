@@ -139,13 +139,18 @@ function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvert
 const texteCompte = () => { const n = retenues().length; return n ? `${nbPistes(n)} sur ${station.pistes.length}` : 'Aucune piste'; };
 const pucesCouleur = () => NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('');
 const pucesEtat = () => puce('ouvertes', 'Ouvertes', filtre.ouvertes) + puce('damees', 'Damées', filtre.damees) + puce('reste', 'À faire', filtre.reste) + puce('favoris', 'Favoris', filtre.favoris);
+const texteLongueur = m => m ? 'au moins ' + km(m) : 'toutes';
+function curseurLongueur() {
+  const max = Math.floor(Math.max(...station.pistes.map(p => p.longueur)) / 100) * 100, v = filtre.longueur;
+  return `<label class="curseur"><span>Longueur<output id="valeur-longueur">${texteLongueur(v)}</output></span><input type="range" id="longueur" min="0" max="${max}" step="100" value="${v}" aria-valuetext="${texteLongueur(v)}" style="--p:${v / max * 100}%"></label>`;
+}
 function vueFiltre() {
   filtre.genre = 'pistes';
   return `<div class="entete"><div><h2 class="compte" id="compte-filtre" aria-live="polite">${texteCompte()}</h2><p class="sous">Les autres restent en gris sur la carte</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer le filtre">${ICONES.croix}</button></div>
     <div class="formulaire"><input type="search" id="recherche" placeholder="Nom de la piste" aria-label="Nom de la piste" value="${html(filtre.texte)}">
     <div class="ligne defile">${pucesCouleur()}</div><div class="ligne defile">${pucesEtat()}</div>
     <div class="champ">Pente la plus forte${segments('pente', [[0, 'Toutes'], [30, '≤ 30 %'], [40, '≤ 40 %'], [50, '≤ 50 %']], filtre.pente)}</div>
-    <div class="champ">Longueur${segments('longueur', [[0, 'Toutes'], [1000, '≥ 1 km'], [1500, '≥ 1,5 km'], [2000, '≥ 2 km']], filtre.longueur)}</div>
+    ${curseurLongueur()}
     <button class="action" id="effacer-filtre" type="button" data-f="effacerfiltre" ${filtreActif() ? '' : 'hidden'}>Tout effacer</button></div><ul id="liste" style="margin-top:14px">${lignesListe()}</ul>`;
 }
 const lignesListe = () => { const l = listeFiltree(); return l.length ? l.map(o => rang(o, o.couleur ? `<button class="coche" type="button" data-f="cocher" data-id="${o.id}" aria-pressed="${faites.has(o.id)}" aria-label="${o.nom} : piste faite">${ICONES.coche}</button>` : '')).join('') : '<li class="vide">Aucun résultat. Retirez un filtre pour élargir la liste.</li>'; };
@@ -341,7 +346,7 @@ const actions = {
   remouvertes() { filtre.remOuvertes = !filtre.remOuvertes; garder(); },
   genre(b) { filtre.genre = b.dataset.v; afficher(); }, ouvertes() { filtre.ouvertes = !filtre.ouvertes; filtrer(); }, reste() { filtre.reste = !filtre.reste; filtrer(); }, favoris() { filtre.favoris = !filtre.favoris; filtrer(); },
   couleur(b) { const c = NIVEAUX.find(n => b.classList.contains(n)); filtre.couleurs.has(c) ? filtre.couleurs.delete(c) : filtre.couleurs.add(c); filtrer(); },
-  pente(b) { filtre.pente = +b.dataset.v; filtrer(); }, longueur(b) { filtre.longueur = +b.dataset.v; filtrer(); }, damees() { filtre.damees = !filtre.damees; filtrer(); }, effacerfiltre() { viderFiltre(); garder(); },
+  pente(b) { filtre.pente = +b.dataset.v; filtrer(); }, damees() { filtre.damees = !filtre.damees; filtrer(); }, effacerfiltre() { viderFiltre(); garder(); },
   mode(b) { plan.mode = b.dataset.v; plan.echec = ''; garder(); }, heures(b) { plan.heures = +b.dataset.v; garder(); }, niveau(b) { plan.niveau = b.dataset.v; garder(); },
   sansteleski() { plan.sansTeleski = !plan.sansTeleski; garder(); }, ouvert() { plan.ouvert = !plan.ouvert; garder(); }, calculer,
   effacer() { plan.resultat = null; carte.montrerParcours(null); cran('haut'); afficher(); },
@@ -369,7 +374,12 @@ const actions = {
 function garder() { const y = contenu.scrollTop, x = [...contenu.querySelectorAll('.defile')].map(d => d.scrollLeft); afficher(); contenu.scrollTop = y; contenu.querySelectorAll('.defile').forEach((d, i) => { d.scrollLeft = x[i] ?? 0; }); }
 contenu.onclick = e => { const b = e.target.closest('[data-f]'); if (b) actions[b.dataset.f]?.(b); };
 contenu.addEventListener('focusin', e => { if (e.target.id === 'lien-groupe') e.target.select(); });
-contenu.oninput = e => { if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); } } };
+contenu.oninput = e => {
+  if (e.target.id === 'longueur') {
+    const c = e.target; filtre.longueur = +c.value; c.style.setProperty('--p', c.value / c.max * 100 + '%');
+    $('valeur-longueur').textContent = texteLongueur(filtre.longueur); c.setAttribute('aria-valuetext', texteLongueur(filtre.longueur)); filtrer(false);
+  }
+  if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); } } };
 contenu.onchange = async e => { const { id, value } = e.target;
   if (id === 'photo-qr') { const f = e.target.files[0]; if (!f) return; const c = lireLien(await lirePhoto(f).catch(() => null)); if (!c) return dire('Aucune invitation trouvée sur cette photo. Reprenez-la de plus près.'); scanEchec = ''; invitation = c; return aller('amis'); }
   if (id === 'tri') { filtre.tri = value; $('liste').innerHTML = lignesListe(); } if (id === 'de' || id === 'vers') { plan[id] = value; if (value === 'moi' && !position && veille == null) localiser(); } };
