@@ -4,8 +4,8 @@ import { emprise } from './geo.js';
 
 setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 
-export const TEINTES = { verte: '#0b8f55', bleue: '#1667cf', rouge: '#d3263a', noire: '#16191f' };
-const COULEUR = ['match', ['get', 'couleur'], ...Object.entries(TEINTES).flat(), '#56708b'];
+export const TEINTES = { verte: '#12805a', bleue: '#2560b8', rouge: '#bd2a3f', noire: '#14161c' };
+const COULEUR = ['match', ['get', 'couleur'], ...Object.entries(TEINTES).flat(), '#596277'];
 const GRAS = ['Signal-Bold'], NORMAL = ['Texte-Semibold'];
 const large = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 12, a, 15, b, 17, c];
 const collection = features => ({ type: 'FeatureCollection', features });
@@ -24,7 +24,7 @@ export class CarteStation {
       style: {
         version: 8,
         sources: { fond: { type: 'geojson', data: fond }, hors: { type: 'geojson', data: this.hors() }, ombre: src(), terrain: src(), pistes: { type: 'geojson', data: VIDE }, remontees: { type: 'geojson', data: VIDE }, points: { type: 'geojson', data: this.points() }, choix: { type: 'geojson', data: VIDE }, parcours: { type: 'geojson', data: VIDE } },
-        sky: { 'sky-color': '#5f9bd6', 'horizon-color': '#dbe8f4', 'fog-color': '#e6eef6', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 },
+        sky: { 'sky-color': '#6f86c4', 'horizon-color': '#f6dccf', 'fog-color': '#eceaf2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 },
         layers: this.couches(),
       },
     });
@@ -36,29 +36,29 @@ export class CarteStation {
   couches() {
     const F = k => ['==', ['get', 'k'], k], ouverte = ['!=', ['get', 'etat'], 'ferme'], fermee = ['==', ['get', 'etat'], 'ferme'], rond = { 'line-cap': 'round', 'line-join': 'round' };
     return [
-      { id: 'sol', type: 'background', paint: { 'background-color': '#eef3f8' } },
-      { id: 'ombre', type: 'hillshade', source: 'ombre', paint: { 'hillshade-exaggeration': 0.42, 'hillshade-shadow-color': '#5d7fa6', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#8fabc8', 'hillshade-illumination-direction': 315 } },
-      { id: 'foret', type: 'fill', source: 'fond', filter: F('foret'), paint: { 'fill-color': '#6f9486', 'fill-opacity': 0.3 } },
-      { id: 'courbes', type: 'line', source: 'fond', filter: F('courbe'), minzoom: 12.5, paint: { 'line-color': '#6d8cab', 'line-opacity': ['case', ['==', ['get', 'm'], 1], 0.5, 0.22], 'line-width': ['case', ['==', ['get', 'm'], 1], 1.1, 0.7] } },
-      { id: 'eau', type: 'fill', source: 'fond', filter: F('eau'), paint: { 'fill-color': '#9cc3e0' } },
-      { id: 'ruisseau', type: 'line', source: 'fond', filter: F('ruisseau'), minzoom: 13.5, paint: { 'line-color': '#9cc3e0', 'line-width': 1 } },
-      { id: 'route', type: 'line', source: 'fond', filter: F('route'), layout: rond, paint: { 'line-color': '#8d97a3', 'line-opacity': ['case', ['==', ['get', 'm'], 1], 0.8, 0.4], 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 16, ['case', ['==', ['get', 'm'], 1], 5, 2]] } },
-      { id: 'bati', type: 'fill-extrusion', source: 'fond', filter: F('bati'), minzoom: 13, paint: { 'fill-extrusion-color': '#c4b6a6', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.9 } },
-      { id: 'hors', type: 'fill', source: 'hors', paint: { 'fill-color': '#dfe8f1', 'fill-antialias': false } },
-      { id: 'choix', type: 'line', source: 'choix', layout: rond, paint: { 'line-color': '#ff5c14', 'line-width': large(9, 17, 40), 'line-opacity': 0.95 } },
-      { id: 'pistes-bord', type: 'line', source: 'pistes', filter: ouverte, layout: rond, paint: { 'line-color': '#ffffff', 'line-width': large(4, 9.5, 27) } },
-      { id: 'pistes-fermees', type: 'line', source: 'pistes', filter: fermee, layout: { 'line-join': 'round' }, paint: { 'line-color': COULEUR, 'line-opacity': 0.42, 'line-width': large(1.4, 3, 7), 'line-dasharray': [2, 1.6] } },
-      { id: 'pistes', type: 'line', source: 'pistes', filter: ouverte, layout: rond, paint: { 'line-color': COULEUR, 'line-width': large(2.4, 6, 20) } },
+      { id: 'sol', type: 'background', paint: { 'background-color': '#f3f3f8' } },
+      { id: 'ombre', type: 'hillshade', source: 'ombre', paint: { 'hillshade-exaggeration': 0.36, 'hillshade-shadow-color': '#4d5a8c', 'hillshade-highlight-color': '#ffd9c4', 'hillshade-accent-color': '#9097ba', 'hillshade-illumination-direction': 305 } },
+      { id: 'foret', type: 'fill', source: 'fond', filter: F('foret'), paint: { 'fill-color': '#4f7a72', 'fill-opacity': 0.17 } },
+      { id: 'courbes', type: 'line', source: 'fond', filter: F('courbe'), minzoom: 12.5, paint: { 'line-color': '#7a80a6', 'line-opacity': ['case', ['==', ['get', 'm'], 1], 0.5, 0.22], 'line-width': ['case', ['==', ['get', 'm'], 1], 1.1, 0.7] } },
+      { id: 'eau', type: 'fill', source: 'fond', filter: F('eau'), paint: { 'fill-color': '#a9bfe4' } },
+      { id: 'ruisseau', type: 'line', source: 'fond', filter: F('ruisseau'), minzoom: 13.5, paint: { 'line-color': '#a9bfe4', 'line-width': 1 } },
+      { id: 'route', type: 'line', source: 'fond', filter: F('route'), layout: rond, paint: { 'line-color': '#8f93a6', 'line-opacity': ['case', ['==', ['get', 'm'], 1], 0.8, 0.4], 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 16, ['case', ['==', ['get', 'm'], 1], 5, 2]] } },
+      { id: 'bati', type: 'fill-extrusion', source: 'fond', filter: F('bati'), minzoom: 13, paint: { 'fill-extrusion-color': '#b9b2b6', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.9 } },
+      { id: 'hors', type: 'fill', source: 'hors', paint: { 'fill-color': '#e9ebf2', 'fill-antialias': false } },
+      { id: 'choix', type: 'line', source: 'choix', layout: rond, paint: { 'line-color': '#e2572b', 'line-width': large(9, 17, 40), 'line-opacity': 0.95 } },
+      { id: 'pistes-bord', type: 'line', source: 'pistes', filter: ouverte, layout: rond, paint: { 'line-color': '#ffffff', 'line-width': large(4, 8.6, 25) } },
+      { id: 'pistes-fermees', type: 'line', source: 'pistes', filter: fermee, layout: { 'line-join': 'round' }, paint: { 'line-color': COULEUR, 'line-opacity': 0.42, 'line-width': large(1.4, 3, 7), 'line-dasharray': [1.6, 1.8] } },
+      { id: 'pistes', type: 'line', source: 'pistes', filter: ouverte, layout: rond, paint: { 'line-color': COULEUR, 'line-width': large(2.4, 5.4, 19) } },
       { id: 'sens', type: 'symbol', source: 'pistes', filter: ouverte, minzoom: 13.7, layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'fleche', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13.7, 0.2, 17, 0.42], 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' } },
-      { id: 'remontees', type: 'line', source: 'remontees', paint: { 'line-color': '#12304f', 'line-width': large(1.3, 2.4, 4), 'line-opacity': ['case', fermee, 0.3, 1] } },
-      { id: 'pylones', type: 'circle', source: 'remontees', minzoom: 12.5, paint: { 'circle-color': '#ffffff', 'circle-stroke-color': '#12304f', 'circle-radius': large(1.6, 3.2, 6), 'circle-stroke-width': 1.5, 'circle-opacity': ['case', fermee, 0.4, 1], 'circle-stroke-opacity': ['case', fermee, 0.4, 1] } },
-      { id: 'parcours-bord', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': '#12304f', 'line-width': large(7, 12, 26) } },
-      { id: 'parcours', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': ['case', ['get', 'faite'], '#ffc4a8', '#ff5c14'], 'line-width': large(4.5, 8, 20) } },
+      { id: 'remontees', type: 'line', source: 'remontees', paint: { 'line-color': '#161c2d', 'line-width': large(1, 1.7, 3), 'line-opacity': ['case', fermee, 0.3, 1] } },
+      { id: 'pylones', type: 'circle', source: 'remontees', minzoom: 12.5, paint: { 'circle-color': '#ffffff', 'circle-stroke-color': '#161c2d', 'circle-radius': large(1.6, 3.2, 6), 'circle-stroke-width': 1.5, 'circle-opacity': ['case', fermee, 0.4, 1], 'circle-stroke-opacity': ['case', fermee, 0.4, 1] } },
+      { id: 'parcours-bord', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': '#161c2d', 'line-width': large(7, 12, 26) } },
+      { id: 'parcours', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': ['case', ['get', 'faite'], '#f3b8a3', '#e2572b'], 'line-width': large(4.5, 8, 20) } },
       { id: 'parcours-sens', type: 'symbol', source: 'parcours', layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'fleche', 'icon-size': 0.34, 'icon-allow-overlap': true } },
-      { id: 'noms-sommets', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'sommet'], minzoom: 12.6, layout: { 'text-field': ['concat', ['get', 'nom'], '\n', ['get', 'alt'], ' m'], 'text-font': NORMAL, 'text-size': 12, 'text-max-width': 9, 'symbol-sort-key': 3 }, paint: { 'text-color': '#3f5a76', 'text-halo-color': '#f4f8fb', 'text-halo-width': 1.6 } },
-      { id: 'noms-remontees', type: 'symbol', source: 'remontees', minzoom: 13, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 13, 'text-offset': [0, -0.9] }, paint: { 'text-color': '#12304f', 'text-halo-color': '#ffffff', 'text-halo-width': 2, 'text-opacity': ['case', fermee, 0.55, 1] } },
+      { id: 'noms-sommets', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'sommet'], minzoom: 12.6, layout: { 'text-field': ['concat', ['get', 'nom'], '\n', ['get', 'alt'], ' m'], 'text-font': NORMAL, 'text-size': 12, 'text-max-width': 9, 'symbol-sort-key': 3 }, paint: { 'text-color': '#454e68', 'text-halo-color': '#f7f7fb', 'text-halo-width': 1.6 } },
+      { id: 'noms-remontees', type: 'symbol', source: 'remontees', minzoom: 13, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 13, 'text-offset': [0, -0.9] }, paint: { 'text-color': '#161c2d', 'text-halo-color': '#ffffff', 'text-halo-width': 2, 'text-opacity': ['case', fermee, 0.55, 1] } },
       { id: 'noms-pistes', type: 'symbol', source: 'pistes', minzoom: 12.4, filter: ['!', ['has', 'variante']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'nom'], 'text-font': GRAS, 'text-size': ['interpolate', ['linear'], ['zoom'], 12.4, 14, 16, 22], 'text-offset': [0, -1], 'text-max-angle': 50 }, paint: { 'text-color': COULEUR, 'text-halo-color': '#ffffff', 'text-halo-width': 2.4, 'text-opacity': ['case', fermee, 0.6, 1] } },
-      { id: 'parkings', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'parking'], minzoom: 13, layout: { 'icon-image': 'parking', 'icon-size': 0.5, 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 12, 'text-offset': [0, 1.4], 'text-optional': true }, paint: { 'text-color': '#12304f', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } },
+      { id: 'parkings', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'parking'], minzoom: 13, layout: { 'icon-image': 'parking', 'icon-size': 0.5, 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 12, 'text-offset': [0, 1.4], 'text-optional': true }, paint: { 'text-color': '#161c2d', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } },
     ];
   }
 
@@ -76,7 +76,7 @@ export class CarteStation {
   fleches() {
     const image = (dessin) => { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'); dessin(x); return x.getImageData(0, 0, 48, 48); };
     this.map.addImage('fleche', image(x => { x.lineWidth = 9; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(16, 10); x.lineTo(32, 24); x.lineTo(16, 38); x.stroke(); }), { sdf: false });
-    this.map.addImage('parking', image(x => { x.fillStyle = '#12304f'; x.beginPath(); x.roundRect(2, 2, 44, 44, 10); x.fill(); x.fillStyle = '#fff'; x.font = '800 34px "Sofia Sans"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 24, 26); }));
+    this.map.addImage('parking', image(x => { x.fillStyle = '#161c2d'; x.beginPath(); x.roundRect(2, 2, 44, 44, 22); x.fill(); x.fillStyle = '#fff'; x.font = '600 32px Jost'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 24, 26); }));
   }
 
   /** (Re)dessine pistes et remontées selon le bulletin. */
@@ -90,7 +90,7 @@ export class CarteStation {
   montrerParcours(etapes, active = 0) { this.map.getSource('parcours').setData(etapes ? collection(etapes.map((e, i) => trait(e.trace, { faite: i < active }))) : VIDE); }
 
   marges(bas = 0) {
-    return innerWidth >= 860 ? { top: 40, bottom: 40, right: 90, left: document.body.classList.contains('volet') ? 520 : 120 } : { top: 100, right: 74, left: 24, bottom: bas + 90 };
+    return innerWidth >= 860 ? { top: 40, bottom: 40, right: 90, left: document.body.classList.contains('volet') ? 540 : 130 } : { top: 104, right: 74, left: 24, bottom: Math.max(bas, 82) + 24 };
   }
   cadrer(traces, bas) { this.map.fitBounds(traces ? emprise(traces) : this.bornes, { padding: this.marges(bas), maxZoom: 15.5, pitch: this.relief ? 55 : 0, bearing: this.map.getBearing(), duration: 700 }); }
 

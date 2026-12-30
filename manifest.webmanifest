@@ -1,7 +1,7 @@
 {
   "id": "./", "name": "SkiStations", "short_name": "SkiStations", "lang": "fr",
   "description": "Carte des pistes, itinéraires et position GPS, utilisable sans réseau.",
-  "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#dfe8f1", "theme_color": "#12304f",
+  "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#161c2d", "theme_color": "#161c2d",
   "icons": [
     { "src": "icons/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icons/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

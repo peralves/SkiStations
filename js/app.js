@@ -54,7 +54,7 @@ async function actualiser() {
 }
 
 /* ---------- feuille ---------- */
-const crans = { ferme: () => 0, bas: () => Math.min(innerHeight * 0.46, 400), haut: () => innerHeight - 62 - 78 };
+const crans = { ferme: () => 0, bas: () => Math.min(innerHeight * 0.55, 474), haut: () => innerHeight - 84 };
 function cran(c) {
   feuille.dataset.cran = c; feuille.style.setProperty('--h', crans[c]() + 'px');
   document.body.classList.toggle('volet', c !== 'ferme');
@@ -99,7 +99,7 @@ const chiffres = l => '<dl class="chiffres">' + l.filter(Boolean).map(([k, v]) =
 function fiche(o) {
   const piste = !!o.couleur, e = perime() ? {} : bulletin.etats[o.id] ?? {};
   const ici = piste && position ? plusProche(position.pos, o.trace) : null;
-  return `<div class="entete ${o.couleur ?? ''}"><i class="${piste ? 'jalon' : 'cable'}"></i><div><h2 class="titre">${o.nom}</h2><p class="sous">${piste ? 'Piste ' + o.couleur : o.type + (o.rapide ? ' rapide' : '')} · ${puceEtat(o.id)}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer">${ICONES.croix}</button></div>`
+  return `<div class="entete ${o.couleur ?? ''}"><i class="${piste ? 'jalon' : 'cable'}"></i><div><h2 class="titre">${o.nom}</h2><p class="sous">${piste ? 'Piste ' + o.couleur : o.type + (o.rapide ? ' rapide' : '')}<span class="ecart"></span>${puceEtat(o.id)}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer">${ICONES.croix}</button></div>`
     + (piste ? profil(o.trace, ici?.d < 40 ? ici.le : null) + legende
       + chiffres([['Longueur', km(o.longueur)], ['Dénivelé', nb(o.haut - o.bas, ' m')], ['Pente max', o.penteMax + ' %'], e.damee != null && ['Damée', e.damee ? 'Oui' : 'Non']])
       + `<div class="actions"><button class="action principale" type="button" data-f="yaller">Y aller</button><button class="action" type="button" data-f="faite" aria-pressed="${faites.has(o.id)}">${faites.has(o.id) ? 'Déjà faite' : 'Marquer faite'}</button><button class="action" type="button" data-f="favori" aria-pressed="${favoris.has(o.id)}">${favoris.has(o.id) ? 'Dans mes favoris' : 'Ajouter aux favoris'}</button><button class="action" type="button" data-f="gpx">Fichier GPX</button></div>`
@@ -124,7 +124,7 @@ const segments = (f, l, v, c = '') => `<div class="segments ${c}">${l.map(([k, t
 function vuePistes() {
   const P = filtre.genre === 'pistes', n = station.pistes.filter(p => faites.has(p.id)).length;
   return `<div class="outils-liste">${segments('genre', [['pistes', 'Pistes'], ['remontees', 'Remontées']], filtre.genre)}
-    <div class="ligne"><input type="search" id="recherche" placeholder="Chercher un nom" aria-label="Chercher un nom" value="${filtre.texte.replace(/"/g, '&quot;')}">${P ? `<select id="tri" aria-label="Trier">${[['couleur', 'Par couleur'], ['nom', 'Par nom'], ['longueur', 'Plus longues'], ['douce', 'Plus douces'], ['raide', 'Plus raides']].map(([k, t]) => `<option value="${k}" ${k === filtre.tri ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}</div>
+    <div class="ligne"><input type="search" id="recherche" placeholder="Chercher" aria-label="Chercher un nom" value="${filtre.texte.replace(/"/g, '&quot;')}">${P ? `<select id="tri" aria-label="Trier">${[['couleur', 'Par couleur'], ['nom', 'Par nom'], ['longueur', 'Plus longues'], ['douce', 'Plus douces'], ['raide', 'Plus raides']].map(([k, t]) => `<option value="${k}" ${k === filtre.tri ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}</div>
     <div class="ligne defile">${puce('ouvertes', 'Ouvertes', filtre.ouvertes)}${P ? NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('') + puce('reste', 'À faire', filtre.reste) + puce('favoris', 'Favoris', filtre.favoris) : ''}</div></div>
     ${P ? `<p class="sous" id="compte">${n} piste${n > 1 ? 's' : ''} faite${n > 1 ? 's' : ''} sur ${station.pistes.length}</p><div class="avance"><i style="width:${n / station.pistes.length * 100}%"></i></div>` : ''}
     <ul id="liste" style="margin-top:10px">${lignesListe()}</ul>`;
@@ -151,7 +151,7 @@ function vueParcours() {
     <ol class="etapes">${r.etapes.map((e, i) => `<li class="rang ${e.couleur ?? ''} ${i === plan.etape ? 'active' : ''}"><button type="button" data-f="etape" data-i="${i}"><i class="${e.genre === 'piste' ? 'jalon' : 'cable'}"></i><span><b>${e.genre === 'piste' ? (e.objet ? e.objet.nom : 'Liaison') : e.objet.nom}</b><span class="sous">${e.genre === 'piste' ? `Descendre ${km(e.d)}, ${Math.abs(e.denivele)} m de dénivelé` : `Prendre ${feminin(e.objet) ? 'la' : 'le'} ${e.objet.type.toLowerCase()}, environ ${duree(e.s)}`}</span></span></button></li>`).join('')}</ol>
     <div class="actions" style="margin-top:14px"><button class="action" type="button" data-f="cadrer">Voir en entier</button><button class="action" type="button" data-f="gpxparcours">Fichier GPX</button></div>
     <p class="note">Durées estimées, attente courte comprise. Suivez toujours le balisage et les fermetures sur place.</p>
-    <h3 class="titre" style="margin:22px 0 12px;font-size:27px">Modifier</h3>${form}`;
+    <h3 class="titre moyen">Modifier</h3>${form}`;
 }
 function calculer() {
   plan.echec = ''; plan.resultat = null; plan.etape = 0;
@@ -229,7 +229,7 @@ function placerToit(pos) { toit = pos; ecrire('toit', pos); repereToit ??= carte
 
 /* ---------- amis ---------- */
 const MOI = lire('moi', null) ?? (() => { const i = nouvelleCle(); ecrire('moi', i); return i; })();
-const JOURS = 7 * 86400e3, ENCRES = ['#7a2fb5', '#a8327a', '#0c6f7c', '#8a4b08', '#3b4cc0', '#5c6410'];
+const JOURS = 7 * 86400e3, ENCRES = ['#6b3fa0', '#9c3a72', '#1c6b78', '#80531b', '#3d4ea8', '#5a6320'];
 let groupe = lire('groupe', null), invitation = null, liaison = null, enLigne = false, envoi = 0, qrVisible = false, scanEchec = '';
 const amis = new Map();
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -294,7 +294,7 @@ function vueAmis() {
   if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien ou montrez le QR code, et chacun apparaît sur la carte.</p><div class="formulaire"><label>Nom du groupe<input id="titre-groupe" maxlength="24" placeholder="Isola entre amis" autocomplete="off"></label>${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><p class="sous" style="margin-top:10px">Un ami a déjà un groupe ?</p><button class="action" type="button" data-f="scanner">Scanner son QR code</button>${scanEchec ? `<div id="echec-scan" class="alerte" role="alert"><p>${scanEchec}</p><p>Vous pouvez aussi prendre le QR code en photo, ou choisir une capture d’écran.</p><label class="action principale">Prendre une photo<input type="file" id="photo-qr" accept="image/*"></label></div>` : ''}<label>Ou collez son lien<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
   const l = [...amis.values()].sort((a, b) => b.t - a.t);
   return `<h2 class="titre">${html(titreGroupe())}</h2><p class="sous" style="margin:4px 0 14px">${enLigne ? 'Connecté' : 'Pas de connexion. Nouvel essai automatique.'}</p>
-    <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="montrerqr" aria-expanded="${qrVisible}">${qrVisible ? 'Masquer le QR code' : 'Montrer le QR code'}</button>${qrVisible ? `<div class="cadre-qr">${dessinerQr(lien())}<p>À scanner avec l’appareil photo du téléphone</p></div>` : ''}<label class="champ-lien">Lien secret du groupe<input id="lien-groupe" readonly value="${html(lien())}"></label><button class="action large" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
+    <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="montrerqr" aria-pressed="${qrVisible}">QR code</button>${qrVisible ? `<div class="cadre-qr">${dessinerQr(lien())}<p>À scanner avec l’appareil photo du téléphone</p></div>` : ''}<label class="champ-lien">Lien secret du groupe<input id="lien-groupe" readonly value="${html(lien())}"></label><button class="action large" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
     ${partage() && !position ? '<p class="sous" style="margin-top:12px">Recherche de votre position…</p>' : partage() && !position.dedans ? '<p class="sous" style="margin-top:12px">Vous êtes hors de la station : vos amis ne voient pas où vous êtes.</p>' : ''}
     <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${ilya(a.t)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien ou montrez le QR code.</li>'}</ul>
     <button class="action large" style="margin-top:14px" type="button" data-f="quitter">Quitter le groupe</button>${note}`;
@@ -350,7 +350,7 @@ addEventListener('resize', () => feuille.dataset.cran !== 'ferme' && cran(feuill
 
 /* ---------- démarrage ---------- */
 async function demarrer() {
-  const [s, fond] = await Promise.all([json(`data/${STATION}.json`), json(`data/${STATION}-fond.json`), ...['800 20px "Sofia Sans Extra Condensed"', '600 16px "Sofia Sans"'].map(f => document.fonts.load(f, 'Éa'))]);
+  const [s, fond] = await Promise.all([json(`data/${STATION}.json`), json(`data/${STATION}-fond.json`), ...['600 20px Jost', '600 16px "Instrument Sans"'].map(f => document.fonts.load(f, 'Éa'))]);
   station = s; objets = new Map([...s.pistes, ...s.remontees].map(o => [o.id, o]));
   $('nom-station').textContent = s.nom;
   altitude = await preparerRelief(s);
