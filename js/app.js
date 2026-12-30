@@ -324,7 +324,7 @@ const actions = {
     scanEchec = '';
     try { const c = await scanner(lireLien); if (c) { invitation = c; aller('amis'); } }
     catch (e) {
-      scanEchec = e.name === 'NotAllowedError' ? 'L’accès à l’appareil photo est bloqué. Touchez l’icône à gauche de l’adresse, puis Autorisations, et autorisez l’appareil photo.' : e.name === 'NotReadableError' ? 'L’appareil photo est utilisé par une autre application. Fermez-la, puis réessayez.' : 'Ce navigateur ne donne pas accès à l’appareil photo.';
+      scanEchec = e.name === 'NotAllowedError' ? 'L’accès à l’appareil photo est bloqué. Touchez l’icône à gauche de l’adresse, puis Autorisations, et autorisez l’appareil photo.' : e.name === 'NotReadableError' ? 'L’appareil photo est utilisé par une autre application. Fermez-la, puis réessayez.' : `L’appareil photo ne s’ouvre pas ici${/; wv\)|FBAN|FBAV|Instagram|WhatsApp/.test(navigator.userAgent) ? '. Ouvrez la page dans Chrome plutôt que dans cette application' : ''} (${html(e.name ?? 'erreur')}).`;
       garder(); $('echec-scan')?.scrollIntoView({ block: 'center' });
     }
   },
@@ -373,6 +373,16 @@ async function demarrer() {
   actualiser();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (bulletin?.lu ?? 0) > 15 * 60e3) actualiser(); });
   addEventListener('online', actualiser);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator) {
+    // nouvelle version installée : on recharge tout de suite si l'appli vient de s'ouvrir, sinon dès qu'elle passe en arrière-plan
+    const debut = Date.now(), ancienne = !!navigator.serviceWorker.controller; let recharge = false;
+    const recharger = () => { if (!recharge) { recharge = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!ancienne) return;
+      if (Date.now() - debut < 20e3 && !choix && !invitation && vue === 'carte') recharger();
+      else { dire('Mise à jour prête. Elle s’appliquera à la prochaine ouverture.'); document.addEventListener('visibilitychange', () => { if (document.hidden) recharger(); }); }
+    });
+    navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); })).catch(() => { });
+  }
 }
 demarrer().catch(e => { console.error(e); $('resume').textContent = 'Impossible de charger la carte. Rechargez la page.'; });

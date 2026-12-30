@@ -19,7 +19,7 @@ async function lecteur() {
   return lecteurJs();
 }
 async function lecteurJs() {
-  if (!window.jsQR) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'vendor/jsqr.js'; s.onload = ok; s.onerror = ko; document.head.append(s); });
+  if (!window.jsQR) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'vendor/jsqr.js'; s.onload = ok; s.onerror = () => ko(new Error('Lecteur de QR code non chargé')); document.head.append(s); });
   const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
   return async v => { const k = Math.min(1, 640 / v.videoWidth); c.width = v.videoWidth * k; c.height = v.videoHeight * k; x.drawImage(v, 0, 0, c.width, c.height); const i = x.getImageData(0, 0, c.width, c.height); return window.jsQR(i.data, c.width, c.height)?.data ?? null; };
 }
@@ -38,7 +38,13 @@ export async function lirePhoto(fichier) {
 /** Ouvre l'appareil photo. `accepter(texte)` renvoie une valeur si le code convient. Renvoie cette valeur, ou null si l'on ferme. */
 export async function scanner(accepter) {
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('Caméra absente', 'NotFoundError');
-  const flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  let flux;
+  try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
+  catch (e) {                                                                     // certains téléphones refusent la caméra arrière demandée ainsi : on prend celle qu'ils donnent
+    if (e.name === 'NotAllowedError') throw e;
+    await new Promise(r => setTimeout(r, 400));
+    flux = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+  }
   const d = document.createElement('dialog'); d.id = 'scanner'; d.setAttribute('aria-label', 'Scanner un QR code');
   d.innerHTML = '<video playsinline muted></video><div class="viseur"></div><p role="status">Placez le QR code dans le cadre</p><button class="action" type="button">Annuler</button>';
   document.body.append(d); d.showModal();
