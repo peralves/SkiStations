@@ -36,6 +36,7 @@ Le GPS et l'installation demandent une adresse `https` (ou `localhost`). Avec Gi
 | `js/itineraire.js` | graphe du domaine, itinéraires et boucles |
 | `js/amis.js` | positions entre amis : chiffrement et relais MQTT |
 | `js/qr.js` | QR code d'invitation : affichage et lecture |
+| `js/icones.js` | icônes des remontées |
 | `js/bulletin.js` | lecture du bulletin de la station |
 | `tools/build_station.py` | préparation des données d'une station |
 | `data/` | données générées, à ne pas modifier à la main |

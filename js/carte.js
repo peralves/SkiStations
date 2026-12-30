@@ -1,6 +1,7 @@
 // Carte MapLibre : style, couches et repères. Tout vient de fichiers locaux.
 import { Map as Carte, Marker, setWorkerUrl } from '../vendor/maplibre-gl.mjs';
 import { emprise } from './geo.js';
+import { TYPES, traceRemontee } from './icones.js';
 
 setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 
@@ -23,7 +24,7 @@ export class CarteStation {
       maxBounds: [[o - 0.05, s - 0.07], [e + 0.05, n + 0.05]], minZoom: 10.5, maxZoom: 18, maxPitch: 75, attributionControl: false, clickTolerance: 6,
       style: {
         version: 8,
-        sources: { fond: { type: 'geojson', data: fond }, hors: { type: 'geojson', data: this.hors() }, ombre: src(), terrain: src(), pistes: { type: 'geojson', data: VIDE }, remontees: { type: 'geojson', data: VIDE }, points: { type: 'geojson', data: this.points() }, choix: { type: 'geojson', data: VIDE }, parcours: { type: 'geojson', data: VIDE } },
+        sources: { fond: { type: 'geojson', data: fond }, hors: { type: 'geojson', data: this.hors() }, ombre: src(), terrain: src(), pistes: { type: 'geojson', data: VIDE }, remontees: { type: 'geojson', data: VIDE }, points: { type: 'geojson', data: this.points() }, gares: { type: 'geojson', data: VIDE }, choix: { type: 'geojson', data: VIDE }, parcours: { type: 'geojson', data: VIDE } },
         sky: { 'sky-color': '#6f86c4', 'horizon-color': '#f6dccf', 'fog-color': '#eceaf2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 },
         layers: this.couches(),
       },
@@ -55,6 +56,7 @@ export class CarteStation {
       { id: 'parcours-bord', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': '#161c2d', 'line-width': large(7, 12, 26) } },
       { id: 'parcours', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': ['case', ['get', 'faite'], '#f3b8a3', '#e2572b'], 'line-width': large(4.5, 8, 20) } },
       { id: 'parcours-sens', type: 'symbol', source: 'parcours', layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'fleche', 'icon-size': 0.34, 'icon-allow-overlap': true } },
+      { id: 'gares', type: 'symbol', source: 'gares', minzoom: 12.6, layout: { 'icon-image': ['concat', 'remontee-', ['get', 'type']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.6, 0.36, 15, 0.5, 17, 0.62], 'icon-padding': 0, 'symbol-sort-key': ['get', 'ordre'] }, paint: { 'icon-opacity': ['case', fermee, 0.45, 1] } },
       { id: 'noms-sommets', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'sommet'], minzoom: 12.6, layout: { 'text-field': ['concat', ['get', 'nom'], '\n', ['get', 'alt'], ' m'], 'text-font': NORMAL, 'text-size': 12, 'text-max-width': 9, 'symbol-sort-key': 3 }, paint: { 'text-color': '#454e68', 'text-halo-color': '#f7f7fb', 'text-halo-width': 1.6 } },
       { id: 'noms-remontees', type: 'symbol', source: 'remontees', minzoom: 13, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 13, 'text-offset': [0, -0.9] }, paint: { 'text-color': '#161c2d', 'text-halo-color': '#ffffff', 'text-halo-width': 2, 'text-opacity': ['case', fermee, 0.55, 1] } },
       { id: 'noms-pistes', type: 'symbol', source: 'pistes', minzoom: 12.4, filter: ['all', ['!', ['has', 'variante']], ['has', 'id']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'nom'], 'text-font': GRAS, 'text-size': ['interpolate', ['linear'], ['zoom'], 12.4, 14, 16, 22], 'text-offset': [0, -1], 'text-max-angle': 50 }, paint: { 'text-color': COULEUR, 'text-halo-color': '#ffffff', 'text-halo-width': 2.4, 'text-opacity': ['case', fermee, 0.6, 1] } },
@@ -74,8 +76,12 @@ export class CarteStation {
   }
 
   fleches() {
-    const image = (dessin) => { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'); dessin(x); return x.getImageData(0, 0, 48, 48); };
+    const image = (dessin, T = 48) => { const c = document.createElement('canvas'); c.width = c.height = T; const x = c.getContext('2d'); dessin(x); return x.getImageData(0, 0, T, T); };
     this.map.addImage('fleche', image(x => { x.lineWidth = 9; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(16, 10); x.lineTo(32, 24); x.lineTo(16, 38); x.stroke(); }), { sdf: false });
+    for (const type of TYPES) this.map.addImage('remontee-' + type, image(x => {
+      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(32, 32, 31, 0, 7); x.fill(); x.fillStyle = '#161c2d'; x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fill();
+      x.translate(13, 12.5); x.scale(1.58, 1.58); x.strokeStyle = '#ffffff'; x.lineWidth = 1.9; x.lineCap = x.lineJoin = 'round'; x.stroke(new Path2D(traceRemontee(type)));
+    }, 64));
     this.map.addImage('parking', image(x => { x.fillStyle = '#161c2d'; x.beginPath(); x.roundRect(2, 2, 44, 44, 22); x.fill(); x.fillStyle = '#fff'; x.font = '600 32px Jost'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 24, 26); }));
   }
 
@@ -85,6 +91,7 @@ export class CarteStation {
     f.push(...this.station.liaisons.map(l => trait(l.trace, { nom: '', couleur: l.couleur, etat: this.station.pistes.every(garder) ? 'ouvert' : 'ecartee', variante: true })));
     this.map.getSource('pistes').setData(collection(f));
     this.map.getSource('remontees').setData(collection(this.station.remontees.map(r => trait(r.trace, { id: r.id, nom: r.nom, etat: etatDe(r.id) }))));
+    this.map.getSource('gares').setData(collection(this.station.remontees.map(r => ({ type: 'Feature', properties: { id: r.id, type: r.type, etat: etatDe(r.id), ordre: -r.longueur }, geometry: { type: 'Point', coordinates: r.trace[0].slice(0, 2) } }))));
   }
   choisir(objet) { this.map.getSource('choix').setData(objet ? collection([objet.trace, ...objet.variantes ?? []].map(t => trait(t, {}))) : VIDE); }
   montrerParcours(etapes, active = 0) { this.map.getSource('parcours').setData(etapes ? collection(etapes.map((e, i) => trait(e.trace, { faite: i < active }))) : VIDE); }
@@ -94,6 +101,8 @@ export class CarteStation {
   }
   cadrer(traces, bas) { this.map.fitBounds(traces ? emprise(traces) : this.bornes, { padding: this.marges(bas), maxZoom: 15.5, pitch: this.relief ? 55 : 0, bearing: this.map.getBearing(), duration: 700 }); }
 
+  versLeNord() { this.map.easeTo({ bearing: 0, duration: 500 }); }
+
   basculerRelief(oui) {
     this.relief = oui;
     this.map.setTerrain(oui ? { source: 'terrain', exaggeration: 1.25 } : null);
@@ -102,7 +111,7 @@ export class CarteStation {
 
   toucher(fn) {
     this.map.on('click', e => {
-      const { x, y } = e.point, r = 16, trouves = this.map.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: ['noms-pistes', 'noms-remontees', 'pistes', 'pistes-fermees', 'remontees'] });
+      const { x, y } = e.point, r = 16, trouves = this.map.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: ['gares', 'noms-pistes', 'noms-remontees', 'pistes', 'pistes-fermees', 'remontees'] });
       fn(trouves.find(f => f.properties.id)?.properties.id ?? null, [e.lngLat.lng, e.lngLat.lat]);
     });
   }

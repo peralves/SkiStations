@@ -5,6 +5,7 @@ import { chargerBulletin, cle } from './bulletin.js';
 import { chargerMeteo, ciel } from './meteo.js';
 import { plusProche, distance } from './geo.js';
 import { profil, legende } from './profil.js';
+import { iconeRemontee } from './icones.js';
 import { telecharger } from './gpx.js';
 import { lire, ecrire } from './stock.js';
 import { nouvelleCle, creerLien, lireLien, nettoyerNom, rejoindreGroupe } from './amis.js';
@@ -30,6 +31,7 @@ const plan = { mode: 'aller', de: 'village', vers: '', niveau: 'rouge', sansTele
 const perime = () => !bulletin || Date.now() - bulletin.lu > 18 * 3600e3;
 const etat = id => perime() ? 'inconnu' : bulletin.etats[id]?.etat ?? 'inconnu';
 const accessible = id => ['ouvert', 'prevu', 'retard'].includes(etat(id));
+const marque = o => o && !o.couleur ? `<i class="cable">${iconeRemontee(o.type)}</i>` : '<i class="jalon"></i>';
 const feminin = o => !!o.couleur || o.type === 'Télécabine';
 function libelleEtat(id) {
   const e = perime() ? null : bulletin.etats[id], h = e?.de ? ` ${e.de}–${e.a}` : '';
@@ -101,7 +103,7 @@ const chiffres = l => '<dl class="chiffres">' + l.filter(Boolean).map(([k, v]) =
 function fiche(o) {
   const piste = !!o.couleur, e = perime() ? {} : bulletin.etats[o.id] ?? {};
   const ici = piste && position ? plusProche(position.pos, o.trace) : null;
-  return `<div class="entete ${o.couleur ?? ''}"><i class="${piste ? 'jalon' : 'cable'}"></i><div><h2 class="titre">${o.nom}</h2><p class="sous">${piste ? 'Piste ' + o.couleur : o.type + (o.rapide ? ' rapide' : '')}<span class="ecart"></span>${puceEtat(o.id)}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer">${ICONES.croix}</button></div>`
+  return `<div class="entete ${o.couleur ?? ''}">${marque(o)}<div><h2 class="titre">${o.nom}</h2><p class="sous">${piste ? 'Piste ' + o.couleur : o.type + (o.rapide ? ' rapide' : '')}<span class="ecart"></span>${puceEtat(o.id)}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer">${ICONES.croix}</button></div>`
     + (piste ? profil(o.trace, ici?.d < 40 ? ici.le : null) + legende
       + chiffres([['Longueur', km(o.longueur)], ['Dénivelé', nb(o.haut - o.bas, ' m')], ['Pente max', o.penteMax + ' %'], e.damee != null && ['Damée', e.damee ? 'Oui' : 'Non']])
       + `<div class="actions"><button class="action principale" type="button" data-f="yaller">Y aller</button><button class="action" type="button" data-f="faite" aria-pressed="${faites.has(o.id)}">${faites.has(o.id) ? 'Déjà faite' : 'Marquer faite'}</button><button class="action" type="button" data-f="favori" aria-pressed="${favoris.has(o.id)}">${favoris.has(o.id) ? 'Dans mes favoris' : 'Ajouter aux favoris'}</button><button class="action" type="button" data-f="gpx">Fichier GPX</button></div>`
@@ -112,7 +114,7 @@ function fiche(o) {
 /* ---------- liste ---------- */
 function rang(o, extra = '') {
   const piste = !!o.couleur, ferme = etat(o.id) === 'ferme';
-  return `<li class="rang ${o.couleur ?? ''} ${ferme ? 'fermee' : ''}"><button type="button" data-f="voir" data-id="${o.id}"><i class="${piste ? 'jalon' : 'cable'}"></i><span><b>${o.nom}${favoris.has(o.id) ? ' ★' : ''}</b><span class="sous">${piste ? `${km(o.longueur)}, ${o.haut - o.bas} m de dénivelé, max ${o.penteMax} %` : `${o.type}${o.rapide ? ' rapide' : ''}, ${o.bas} à ${o.haut} m`}</span><br>${puceEtat(o.id)}</span></button>${extra}</li>`;
+  return `<li class="rang ${o.couleur ?? ''} ${ferme ? 'fermee' : ''}"><button type="button" data-f="voir" data-id="${o.id}">${marque(o)}<span><b>${o.nom}${favoris.has(o.id) ? ' ★' : ''}</b><span class="sous">${piste ? `${km(o.longueur)}, ${o.haut - o.bas} m de dénivelé, max ${o.penteMax} %` : `${o.type}${o.rapide ? ' rapide' : ''}, ${o.bas} à ${o.haut} m`}</span><br>${puceEtat(o.id)}</span></button>${extra}</li>`;
 }
 function listeFiltree() {
   if (filtre.genre === 'remontees') return station.remontees.filter(r => cle(r.nom).includes(cle(filtre.texteRemontees)) && (!filtre.remOuvertes || accessible(r.id))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
@@ -184,8 +186,8 @@ function vueParcours() {
     <button class="action principale" type="button" data-f="calculer">${plan.mode === 'aller' ? 'Trouver le chemin' : 'Composer la boucle'}</button>
     ${plan.echec ? `<p role="alert"><b>${plan.echec}</b></p>` : ''}</div>`;
   if (!r) return `<h2 class="titre" style="margin-bottom:12px">Parcours</h2>${form}`;
-  return `<div class="entete"><div><h2 class="titre">${duree(r.s)}</h2><p class="sous">${km(r.distance)} de descente, ${nb(r.descente, ' m')} de dénivelé, ${r.remontees} remontée${r.remontees > 1 ? 's' : ''}</p></div><button class="fermer" type="button" data-f="effacer" aria-label="Effacer le parcours">${ICONES.croix}</button></div>
-    <ol class="etapes">${r.etapes.map((e, i) => `<li class="rang ${e.couleur ?? ''} ${i === plan.etape ? 'active' : ''}"><button type="button" data-f="etape" data-i="${i}"><i class="${e.genre === 'piste' ? 'jalon' : 'cable'}"></i><span><b>${e.genre === 'piste' ? (e.objet ? e.objet.nom : 'Liaison') : e.objet.nom}</b><span class="sous">${e.genre === 'piste' ? `Descendre ${km(e.d)}, ${Math.abs(e.denivele)} m de dénivelé` : `Prendre ${feminin(e.objet) ? 'la' : 'le'} ${e.objet.type.toLowerCase()}, environ ${duree(e.s)}`}</span></span></button></li>`).join('')}</ol>
+  return `<div class="entete"><div><h2 class="titre">${duree(r.s)}</h2><p class="sous">${km(r.distance)} de descente, ${nb(r.descente, ' m')} de dénivelé${r.remontees ? `, ${r.remontees} remontée${r.remontees > 1 ? 's' : ''}` : ''}</p></div><button class="fermer" type="button" data-f="effacer" aria-label="Effacer le parcours">${ICONES.croix}</button></div>
+    <ol class="etapes">${r.etapes.map((e, i) => `<li class="rang ${e.couleur ?? ''} ${i === plan.etape ? 'active' : ''}"><button type="button" data-f="etape" data-i="${i}">${marque(e.genre === 'piste' ? null : e.objet)}<span><b>${e.genre === 'piste' ? (e.objet ? e.objet.nom : 'Liaison') : e.objet.nom}</b><span class="sous">${e.genre === 'piste' ? `Descendre ${km(e.d)}, ${Math.abs(e.denivele)} m de dénivelé` : `Prendre ${feminin(e.objet) ? 'la' : 'le'} ${e.objet.type.toLowerCase()}, environ ${duree(e.s)}`}</span></span></button></li>`).join('')}</ol>
     <div class="actions" style="margin-top:14px"><button class="action" type="button" data-f="cadrer">Voir en entier</button><button class="action" type="button" data-f="gpxparcours">Fichier GPX</button></div>
     <p class="note">Durées estimées, attente courte comprise. Suivez toujours le balisage et les fermetures sur place.</p>
     <h3 class="titre moyen">Modifier</h3>${form}`;
@@ -396,6 +398,7 @@ $('onglets').onclick = e => { const b = e.target.closest('button[data-vue]'); if
 $('etat-domaine').onclick = () => { choix = null; carte.choisir(null); aller('neige'); };
 $('b-position').onclick = localiser;
 $('b-filtre').onclick = () => { if (vue === 'filtre') return aller('carte'); choix = null; aller('filtre'); };
+$('b-nord').onclick = () => carte.versLeNord();
 $('b-domaine').onclick = () => { centrer = false; boutonPosition(); carte.cadrer(null, hauteur()); };
 $('b-relief').onclick = e => { const oui = !carte.relief; carte.basculerRelief(oui); e.currentTarget.setAttribute('aria-pressed', oui); };
 addEventListener('resize', () => feuille.dataset.cran !== 'ferme' && cran(feuille.dataset.cran));
@@ -413,6 +416,11 @@ async function demarrer() {
   await carte.pret;
   redessiner();
   carte.toucher((id, pos) => { if (poserToit) { poserToit = false; placerToit(pos); return dire('Hébergement placé'); } if (id) choisir(id, false); else if (choix) fermer(); });
+  const orienter = () => {
+    const b = carte.map.getBearing(), cap = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'][Math.round(((b % 360) + 360) % 360 / 45) % 8];
+    $('boussole').style.transform = `rotate(${-b}deg)`; $('b-nord').setAttribute('aria-label', cap === 'nord' ? 'Carte orientée au nord' : `Haut de la carte : ${cap}. Orienter au nord`);
+  };
+  carte.map.on('rotate', orienter); orienter();
   carte.map.on('dragstart', () => { if (centrer) { centrer = false; boutonPosition(); } });
   if (toit) placerToit(toit);
   document.body.dataset.pret = 'oui';

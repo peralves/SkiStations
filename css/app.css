@@ -59,6 +59,10 @@ b { font-weight: 600; }
 #onglets [aria-current]::before { content: ''; position: absolute; bottom: 5px; width: 18px; height: 2.5px; border-radius: 2px; background: var(--aube); }
 #onglets .partage::after, #onglets.reduit.partage::after { content: ''; position: absolute; top: 9px; left: calc(50% + 11px); width: 10px; height: 10px; border-radius: 50%; background: var(--aube); border: 2px solid var(--encre); }
 
+#boussole { width: 34px; height: 34px; stroke: none; }
+#boussole .n { fill: var(--aube); } #boussole .s { fill: #b4bccb; }
+#boussole text { font: 600 9.5px var(--titre); fill: var(--encre); text-anchor: middle; }
+
 /* ---- menus réduits */
 .reduire svg { width: 18px; height: 18px; transition: transform .2s; }
 #outils .reduire { height: 40px; color: var(--ardoise); }
@@ -97,7 +101,9 @@ b { font-weight: 600; }
 /* ---- le jalon : poteau de la couleur de la piste, tête orange comme au bord droit des pistes */
 .jalon { flex: none; width: 5px; align-self: stretch; min-height: 38px; border-radius: 3px; background: linear-gradient(var(--aube) 0 9px, var(--neige) 9px 11px, var(--c, var(--ardoise)) 11px); }
 .verte { --c: var(--verte); } .bleue { --c: var(--bleue); } .rouge { --c: var(--rouge); } .noire { --c: var(--noire); }
-.cable { flex: none; width: 5px; align-self: stretch; min-height: 38px; background: radial-gradient(circle at 50% 3px, var(--encre) 2.5px, transparent 3px), radial-gradient(circle at 50% calc(100% - 3px), var(--encre) 2.5px, transparent 3px), linear-gradient(var(--encre), var(--encre)) center / 1px 100% no-repeat; }
+.cable { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--encre); color: #fff; display: grid; place-items: center; align-self: center; }
+.cable svg { width: 24px; height: 24px; }
+.etapes .jalon { margin: 0 17.5px; }
 
 /* ---- listes */
 .outils-liste { position: sticky; top: 0; z-index: 1; background: var(--neige); padding: 2px 0 12px; display: grid; gap: 10px; }
@@ -158,9 +164,9 @@ input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2.5px solid var
 .profil text { font: 500 12px var(--texte); fill: var(--ardoise); }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ardoise); margin: 6px 0 16px; }
 .legende i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
-.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 12px; margin: 0 0 18px; }
+.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 12px; margin: 0 0 18px; }
 .chiffres dt { font-size: 12.5px; color: var(--ardoise); }
-.chiffres dd { margin: 0; font: 450 24px/1.2 var(--titre); white-space: nowrap; }
+.chiffres dd { margin: 0; font: 450 22px/1.2 var(--titre); white-space: nowrap; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .action { min-height: 52px; border-radius: 26px; border: 1px solid #cdd3df; background: var(--neige); font-weight: 550; font-size: 15.5px; padding: 0 14px; }
 .action.principale { background: var(--encre); border-color: var(--encre); color: #fff; }
