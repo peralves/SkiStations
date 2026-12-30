@@ -124,18 +124,18 @@ const passe = p => cle(p.nom).includes(cle(filtre.texte)) && (!filtre.couleurs.s
   && (!filtre.reste || !faites.has(p.id)) && (!filtre.favoris || favoris.has(p.id)) && (!filtre.pente || p.penteMax <= filtre.pente) && (!filtre.longueur || p.longueur >= filtre.longueur);
 const filtreActif = () => !!(cle(filtre.texte) || filtre.couleurs.size || filtre.ouvertes || filtre.damees || filtre.reste || filtre.favoris || filtre.pente || filtre.longueur);
 const retenues = () => station.pistes.filter(passe);
-const nbPistes = n => n + ' piste' + (n > 1 ? 's' : '');
 function redessiner() {
   carte.dessiner(etat, passe);
-  const actif = filtreActif(), b = $('filtre-actif'); $('b-filtre').classList.toggle('actif', actif); $('outils').classList.toggle('filtre', actif);
-  b.hidden = !actif; if (actif) { b.innerHTML = `${nbPistes(retenues().length)} sur ${station.pistes.length}${ICONES.croix}`; b.setAttribute('aria-label', `Filtre actif, ${nbPistes(retenues().length)}. Effacer le filtre`); }
+  const actif = filtreActif(); $('b-filtre').classList.toggle('actif', actif); $('outils').classList.toggle('filtre', actif);
+  $('b-filtre').setAttribute('aria-label', actif ? `Filtrer les pistes, filtre actif : ${retenues().length} sur ${station.pistes.length}` : 'Filtrer les pistes');
 }
 /** Après un changement de filtre : carte, compteur, puis cadrage sur les pistes retenues. */
 function filtrer(rendre = true) {
-  redessiner(); if (rendre) garder(); else { $('liste').innerHTML = lignesListe(); const c = $('compte-filtre'); if (c) c.innerHTML = texteCompte(); if ($('effacer-filtre')) $('effacer-filtre').hidden = !filtreActif(); }
+  redessiner(); if (rendre) garder(); else { $('liste').innerHTML = lignesListe(); compter(); if ($('effacer-filtre')) $('effacer-filtre').hidden = !filtreActif(); }
   clearTimeout(filtrer.t); filtrer.t = setTimeout(() => { const l = retenues(); if (vue === 'filtre' && l.length && filtreActif()) carte.cadrer(l.map(p => p.trace), hauteur()); }, 350);
 }
 function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, longueur: 0, texte: '' }); redessiner(); }
+const compter = () => contenu.querySelectorAll('.compte-filtre').forEach(c => { c.innerHTML = texteCompte(); });
 /** « 12 / 44 pistes » : ce que montre la liste, sur le total. */
 const texteCompte = () => { const P = filtre.genre === 'pistes'; return `<b>${listeFiltree().length}</b> / ${station[filtre.genre].length} ${P ? 'pistes' : 'remontées'}`; };
 const pucesCouleur = () => NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('');
@@ -147,12 +147,12 @@ function curseurLongueur() {
 }
 function vueFiltre() {
   filtre.genre = 'pistes';
-  return `<div class="entete"><div><h2 class="compte">Filtrer les pistes</h2><p class="sous">Les autres restent en gris sur la carte</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer le filtre">${ICONES.croix}</button></div>
+  return `<div class="entete"><div><h2 class="compte">Filtrer les pistes</h2><p class="compte-filtre" aria-live="polite">${texteCompte()}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer le filtre">${ICONES.croix}</button></div>
     <div class="formulaire"><div class="ligne defile">${pucesCouleur()}</div><div class="ligne defile">${pucesEtat()}</div>
     <div class="champ">Pente la plus forte${segments('pente', [[0, 'Toutes'], [30, '≤ 30 %'], [40, '≤ 40 %'], [50, '≤ 50 %']], filtre.pente)}</div>
     ${curseurLongueur()}
     <button class="action" id="effacer-filtre" type="button" data-f="effacerfiltre" ${filtreActif() ? '' : 'hidden'}>Tout effacer</button></div>
-    <div class="barre-liste"><input type="search" id="recherche" placeholder="Nom de la piste" aria-label="Nom de la piste" value="${html(filtre.texte)}"><p id="compte-filtre" aria-live="polite">${texteCompte()}</p></div><ul id="liste" class="longue">${lignesListe()}</ul>`;
+    <div class="barre-liste"><input type="search" id="recherche" placeholder="Nom de la piste" aria-label="Nom de la piste" value="${html(filtre.texte)}"><p class="compte-filtre" aria-hidden="true">${texteCompte()}</p></div><ul id="liste" class="longue">${lignesListe()}</ul>`;
 }
 const lignesListe = () => { const l = listeFiltree(); return l.length ? l.map(o => rang(o, o.couleur ? `<button class="coche" type="button" data-f="cocher" data-id="${o.id}" aria-pressed="${faites.has(o.id)}" aria-label="${o.nom} : piste faite">${ICONES.coche}</button>` : '')).join('') : '<li class="vide">Aucun résultat. Retirez un filtre pour élargir la liste.</li>'; };
 const puce = (f, t, on, c = '') => `<button class="puce ${c}" type="button" data-f="${f}" aria-pressed="${on}">${t}</button>`;
@@ -162,7 +162,7 @@ function vuePistes() {
   return `<div class="outils-liste">${segments('genre', [['pistes', 'Pistes'], ['remontees', 'Remontées']], filtre.genre)}
     <div class="ligne"><input type="search" id="recherche" placeholder="Chercher" aria-label="Chercher un nom" value="${html(P ? filtre.texte : filtre.texteRemontees)}">${P ? `<select id="tri" aria-label="Trier">${[['couleur', 'Par couleur'], ['nom', 'Par nom'], ['longueur', 'Plus longues'], ['douce', 'Plus douces'], ['raide', 'Plus raides']].map(([k, t]) => `<option value="${k}" ${k === filtre.tri ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}</div>
     <div class="ligne defile">${P ? pucesCouleur() + pucesEtat() : puce('remouvertes', 'Ouvertes', filtre.remOuvertes)}</div></div>
-    <div class="entre"><p id="compte-filtre" aria-live="polite">${texteCompte()}</p>${P ? `<p class="sous">${n} faite${n > 1 ? 's' : ''}</p>` : ''}</div>
+    <div class="entre"><p class="compte-filtre" aria-live="polite">${texteCompte()}</p>${P ? `<p class="sous">${n} faite${n > 1 ? 's' : ''}</p>` : ''}</div>
     ${P ? `<div class="avance"><i style="width:${n / station.pistes.length * 100}%"></i></div>` : ''}
     <ul id="liste" style="margin-top:10px">${lignesListe()}</ul>`;
 }
@@ -383,7 +383,7 @@ contenu.oninput = e => {
     const c = e.target; filtre.longueur = +c.value; c.style.setProperty('--p', c.value / c.max * 100 + '%');
     $('valeur-longueur').textContent = texteLongueur(filtre.longueur); c.setAttribute('aria-valuetext', texteLongueur(filtre.longueur)); filtrer(false);
   }
-  if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); $('compte-filtre').innerHTML = texteCompte(); } } };
+  if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); compter(); } } };
 contenu.onchange = async e => { const { id, value } = e.target;
   if (id === 'photo-qr') { const f = e.target.files[0]; if (!f) return; const c = lireLien(await lirePhoto(f).catch(() => null)); if (!c) return dire('Aucune invitation trouvée sur cette photo. Reprenez-la de plus près.'); scanEchec = ''; invitation = c; return aller('amis'); }
   if (id === 'tri') { filtre.tri = value; $('liste').innerHTML = lignesListe(); } if (id === 'de' || id === 'vers') { plan[id] = value; if (value === 'moi' && !position && veille == null) localiser(); } };
@@ -396,7 +396,6 @@ $('onglets').onclick = e => { const b = e.target.closest('button[data-vue]'); if
 $('etat-domaine').onclick = () => { choix = null; carte.choisir(null); aller('neige'); };
 $('b-position').onclick = localiser;
 $('b-filtre').onclick = () => { if (vue === 'filtre') return aller('carte'); choix = null; aller('filtre'); };
-$('filtre-actif').onclick = () => { viderFiltre(); if (['pistes', 'filtre'].includes(vue) && !choix) garder(); dire('Filtre effacé'); };
 $('b-domaine').onclick = () => { centrer = false; boutonPosition(); carte.cadrer(null, hauteur()); };
 $('b-relief').onclick = e => { const oui = !carte.relief; carte.basculerRelief(oui); e.currentTarget.setAttribute('aria-pressed', oui); };
 addEventListener('resize', () => feuille.dataset.cran !== 'ferme' && cran(feuille.dataset.cran));
