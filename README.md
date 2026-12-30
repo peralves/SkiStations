@@ -7,6 +7,7 @@ Carte des pistes de ski pour téléphone, utilisable sans réseau. Première sta
 - Itinéraire vers une piste, une remontée ou un parking, avec niveau maximum et option « sans téléski »
 - Boucle composée automatiquement selon le temps disponible
 - Position GPS : piste en cours, altitude, étape du parcours
+- Amis sur la carte, par lien de groupe, sans compte
 - Hauteur de neige, risque d'avalanche, météo
 - Favoris et pistes faites, gardés sur le téléphone
 
@@ -32,6 +33,7 @@ Le GPS et l'installation demandent une adresse `https` (ou `localhost`). Avec Gi
 | `js/carte.js` | carte MapLibre : style et couches |
 | `js/relief.js` | tuiles d'altitude fabriquées sur place |
 | `js/itineraire.js` | graphe du domaine, itinéraires et boucles |
+| `js/amis.js` | positions entre amis : chiffrement et relais MQTT |
 | `js/bulletin.js` | lecture du bulletin de la station |
 | `tools/build_station.py` | préparation des données d'une station |
 | `data/` | données générées, à ne pas modifier à la main |
@@ -43,6 +45,7 @@ Ajouter son entrée dans `STATIONS` (`tools/build_station.py`), lancer l'outil s
 ## Limites connues
 
 - Le bulletin est lu à travers le service public `r.jina.ai`, car la page de la station refuse la lecture directe. S'il tombe, l'appli garde le dernier bulletin, puis affiche « État inconnu » après 18 heures.
+- Le partage entre amis passe par deux relais MQTT publics et gratuits (EMQX, HiveMQ), sans garantie de service. Les messages sont chiffrés avec la clé du lien et ne sont pas conservés ; les relais voient les adresses IP et l'heure des messages. Toute personne qui a le lien peut suivre le groupe : pour changer, quitter et créer un nouveau groupe.
 - Les durées sont des estimations.
 - L'appli est indépendante de la station et ne remplace ni le balisage, ni les consignes des pisteurs.
 

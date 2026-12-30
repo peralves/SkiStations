@@ -3,10 +3,11 @@ import { preparerRelief } from './relief.js';
 import { construireGraphe, itineraire, boucle, NIVEAUX } from './itineraire.js';
 import { chargerBulletin, cle } from './bulletin.js';
 import { chargerMeteo, ciel } from './meteo.js';
-import { plusProche } from './geo.js';
+import { plusProche, distance } from './geo.js';
 import { profil, legende } from './profil.js';
 import { telecharger } from './gpx.js';
 import { lire, ecrire } from './stock.js';
+import { nouvelleCle, cleDuLien, rejoindreGroupe } from './amis.js';
 
 const $ = id => document.getElementById(id), contenu = $('contenu'), feuille = $('feuille');
 const STATION = 'isola-2000';
@@ -81,7 +82,7 @@ function aller(v) {
   contenu.scrollTop = 0; afficher();
 }
 function afficher() {
-  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige }[vue]();
+  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige, amis: vueAmis }[vue]();
 }
 function dire(t) { const m = $('message'); m.textContent = t; m.classList.add('vu'); clearTimeout(dire.t); dire.t = setTimeout(() => m.classList.remove('vu'), 3500); }
 
@@ -129,11 +130,11 @@ function vuePistes() {
 }
 
 /* ---------- parcours ---------- */
-const lieu = k => k === 'moi' ? position && { pos: position.pos } : k === 'toit' ? toit && { pos: toit } : k === 'village' ? { pos: station.village } : objets.get(k)?.trace ? { id: k } : { pos: station.parkings.find(p => p.id === k)?.pos };
+const lieu = k => k.startsWith('ami:') ? { pos: amis.get(k.slice(4))?.pos } : k === 'moi' ? position && { pos: position.pos } : k === 'toit' ? toit && { pos: toit } : k === 'village' ? { pos: station.village } : objets.get(k)?.trace ? { id: k } : { pos: station.parkings.find(p => p.id === k)?.pos };
 function optionsLieux(v, arrivee) {
   const o = (k, t) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`, groupe = (t, l) => `<optgroup label="${t}">${l.map(x => o(x.id, x.nom)).join('')}</optgroup>`;
   const abc = l => l.slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-  return (arrivee ? o('', 'Choisir…') : '') + o('moi', 'Ma position') + (toit ? o('toit', 'Mon hébergement') : '') + o('village', 'Front de neige, village') + groupe('Parkings', station.parkings) + groupe(arrivee ? 'Pistes' : 'En bas de la piste', abc(station.pistes)) + groupe(arrivee ? 'Départ de remontée' : 'En haut de la remontée', abc(station.remontees));
+  return (arrivee ? o('', 'Choisir…') : '') + o('moi', 'Ma position') + (toit ? o('toit', 'Mon hébergement') : '') + (arrivee ? [...amis.values()].filter(enVue).map(a => o('ami:' + html(a.id), html(a.nom))).join('') : '') + o('village', 'Front de neige, village') + groupe('Parkings', station.parkings) + groupe(arrivee ? 'Pistes' : 'En bas de la piste', abc(station.pistes)) + groupe(arrivee ? 'Départ de remontée' : 'En haut de la remontée', abc(station.remontees));
 }
 function vueParcours() {
   const r = plan.resultat;
@@ -187,9 +188,11 @@ function vueNeige() {
 function localiser() {
   if (!navigator.geolocation) return dire('Ce navigateur ne donne pas la position.');
   if (veille != null && !centrer) { centrer = true; if (position) carte.map.easeTo({ center: position.pos, zoom: Math.max(15, carte.map.getZoom()), offset: [0, -hauteur() / 2] }); return boutonPosition(); }
-  if (veille != null) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; position = null; repereMoi?.remove(); repereMoi = null; $('suivi').hidden = true; return boutonPosition(); }
-  centrer = true; dire('Recherche de votre position…');
-  veille = navigator.geolocation.watchPosition(recevoir, e => {
+  if (veille != null) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; position = null; repereMoi?.remove(); repereMoi = null; $('suivi').hidden = true; if (partage()) { reglerPartage(false); dire('GPS arrêté : vos amis ne voient plus votre position.'); } return boutonPosition(); }
+  centrer = true; dire('Recherche de votre position…'); ecouter();
+}
+function ecouter() {
+  veille ??= navigator.geolocation.watchPosition(recevoir, e => {
     if (e.code === 1 || !position) dire(e.code === 1 ? 'Position refusée. Autorisez-la dans les réglages du navigateur.' : 'Position introuvable. Réessayez à ciel ouvert.');
     if (e.code === 1) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; boutonPosition(); }
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
@@ -198,7 +201,7 @@ function localiser() {
 function boutonPosition() { const b = $('b-position'); b.setAttribute('aria-pressed', veille != null); b.dataset.etat = centrer ? 'suivi' : ''; }
 function recevoir({ coords: c }) {
   const pos = [c.longitude, c.latitude], [o, s, e, n] = station.emprise, dedans = pos[0] > o && pos[0] < e && pos[1] > s && pos[1] < n, premier = !position;
-  position = { pos, precision: c.accuracy };
+  position = { pos, precision: c.accuracy, t: Date.now(), dedans }; annoncer();
   $('suivi').hidden = false;
   if (!dedans) { centrer = false; boutonPosition(); repereMoi?.remove(); repereMoi = null; $('suivi').innerHTML = `<b>Hors du domaine</b>La position s’affichera à ${station.nom}`; return; }
   repereMoi ??= carte.repere('moi').setLngLat(pos).addTo(carte.map);
@@ -223,6 +226,78 @@ function suivreParcours(pos) {
 }
 function placerToit(pos) { toit = pos; ecrire('toit', pos); repereToit ??= carte.repere('toit', ICONES.toit); repereToit.setLngLat(pos).addTo(carte.map); }
 
+/* ---------- amis ---------- */
+const MOI = lire('moi', null) ?? (() => { const i = nouvelleCle(); ecrire('moi', i); return i; })();
+const JOURS = 7 * 86400e3, ENCRES = ['#7a2fb5', '#a8327a', '#0c6f7c', '#8a4b08', '#3b4cc0', '#5c6410'];
+let groupe = lire('groupe', null), invitation = null, liaison = null, enLigne = false, envoi = 0;
+const amis = new Map();
+const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const encre = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ENCRES[h % ENCRES.length]; };
+const partage = () => !!groupe?.partage;
+const lien = () => location.origin + location.pathname + '#amis=' + groupe.cle;
+const ilya = t => { const m = Math.floor((Date.now() - t) / 60e3); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : 'il y a plus d’un jour'; };
+const marquer = () => document.querySelector('[data-vue=amis]').classList.toggle('partage', partage());
+const enVue = a => a.pos && !a.hors && !a.pause && Date.now() - a.t < 3 * 3600e3;
+
+async function ouvrirGroupe() {
+  liaison = await rejoindreGroupe({
+    cle: groupe.cle, moi: MOI, nom: groupe.nom,
+    surLien(ok) { enLigne = ok; if (vue === 'amis' && !choix && !invitation) garder(); },
+    surAmi(a) {
+      const connu = amis.get(a.id);
+      if (a.parti) { connu?.repere?.remove(); amis.delete(a.id); }
+      else { if (!connu && Date.now() - a.t < 60e3) dire(`${a.nom} est dans le groupe`); amis.set(a.id, { ...a, repere: connu?.repere, nomRepere: connu?.nomRepere }); }
+      dessinerAmis(); if (vue === 'amis' && !choix && !invitation) garder();
+    },
+  });
+  marquer(); if (partage()) ecouter(), boutonPosition(); else liaison.montrer({ s: 1, t: Date.now() });
+}
+function dessinerAmis() {
+  for (const a of amis.values()) {
+    if (!enVue(a)) { a.repere?.remove(); a.repere = null; continue; }
+    if (a.repere && a.nomRepere !== a.nom) { a.repere.remove(); a.repere = null; }
+    if (!a.repere) { a.repere = carte.repereAmi(a.nom, encre(a.id), () => carte.map.easeTo({ center: a.pos, zoom: Math.max(15, carte.map.getZoom()) })).setLngLat(a.pos).addTo(carte.map); a.nomRepere = a.nom; }
+    a.repere.setLngLat(a.pos); a.repere.getElement().classList.toggle('ancien', Date.now() - a.t > 10 * 60e3);
+  }
+}
+/** Envoie sa position au groupe, au plus toutes les 12 s. Hors de la station, seul « hors du domaine » est transmis. */
+function annoncer(vite = false) {
+  if (!liaison || !partage() || !position || Date.now() - position.t > 90e3 || (!vite && Date.now() - envoi < 12e3)) return;
+  envoi = Date.now();
+  liaison.montrer(position.dedans ? { p: position.pos.map(x => Math.round(x * 1e5) / 1e5), t: position.t } : { h: 1, t: position.t });
+}
+function reglerPartage(oui) {
+  groupe.partage = oui; ecrire('groupe', groupe); marquer();
+  if (oui) { ecouter(); boutonPosition(); annoncer(true); } else liaison?.montrer({ s: 1, t: Date.now() });
+}
+async function entrer(cle) {
+  const nom = $('prenom').value.trim().slice(0, 14);
+  if (!nom) { $('prenom').focus(); return dire('Indiquez votre prénom.'); }
+  if (liaison) await quitterGroupe();
+  ecrire('prenom', nom); groupe = { cle, nom, partage: true, depuis: Date.now() }; ecrire('groupe', groupe); invitation = null;
+  await ouvrirGroupe(); afficher();
+}
+async function quitterGroupe() { await liaison?.quitter(); liaison = null; enLigne = false; amis.forEach(a => a.repere?.remove()); amis.clear(); groupe = null; ecrire('groupe', null); marquer(); }
+function endroit(a) {
+  if (a.pause) return 'Ne partage pas sa position';
+  if (a.hors) return 'Hors du domaine';
+  if (!a.pos) return 'Position inconnue';
+  let ici = null; for (const p of station.pistes) for (const t of [p.trace, ...p.variantes]) { const { d } = plusProche(a.pos, t); if (d < 35 && d < (ici?.d ?? Infinity)) ici = { d, nom: p.nom }; }
+  return `${ici ? ici.nom + ', ' : ''}${nb(Math.round(altitude(...a.pos)), ' m')}${position?.dedans ? `, à ${km(distance(position.pos, a.pos))} de vous` : ''}`;
+}
+function vueAmis() {
+  const prenom = `<label>Votre prénom<input id="prenom" maxlength="14" autocomplete="given-name" value="${html(lire('prenom', ''))}"></label>`;
+  const note = '<p class="note">Seules les personnes qui ont le lien voient les positions. Elles sont chiffrées sur votre téléphone, puis passent par deux relais publics gratuits. En dehors de la station, votre position n’est pas envoyée. Le partage marche quand l’appli est ouverte, écran allumé, avec du réseau.</p>';
+  if (invitation) return `<h2 class="titre">Rejoindre vos amis</h2><p class="sous" style="margin:6px 0 16px">${groupe ? 'Vous quitterez votre groupe actuel. ' : ''}Vous verrez leur position dans la station, et ils verront la vôtre.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="rejoindre">Rejoindre et partager ma position</button><button class="action" type="button" data-f="refuser">Ne pas rejoindre</button></div>${note}`;
+  if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien, et chacun apparaît sur la carte.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><label>Vous avez reçu un lien ?<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
+  const l = [...amis.values()].sort((a, b) => b.t - a.t);
+  return `<h2 class="titre">Amis</h2><p class="sous" style="margin:4px 0 14px">${enLigne ? 'Connecté' : 'Pas de connexion. Nouvel essai automatique.'}</p>
+    <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
+    ${partage() && !position ? '<p class="sous" style="margin-top:12px">Recherche de votre position…</p>' : partage() && !position.dedans ? '<p class="sous" style="margin-top:12px">Vous êtes hors de la station : vos amis ne voient pas où vous êtes.</p>' : ''}
+    <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${ilya(a.t)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien à vos amis.</li>'}</ul>
+    <button class="action large" style="margin-top:14px" type="button" data-f="quitter">Quitter le groupe</button>${note}`;
+}
+
 /* ---------- commandes ---------- */
 const basculer = (s, k, nom) => { s.has(k) ? s.delete(k) : s.add(k); ecrire(nom, [...s]); };
 const actions = {
@@ -240,6 +315,12 @@ const actions = {
   cadrer() { cran('bas'); carte.cadrer(plan.resultat.etapes.map(e => e.trace), hauteur()); },
   gpxparcours() { telecharger('Isola 2000 - parcours', plan.resultat.etapes.flatMap(e => e.trace)); dire('Fichier GPX enregistré'); },
   actualiser() { dire('Lecture du bulletin…'); actualiser().then(() => dire(erreurBulletin ? 'Bulletin indisponible. Réessayez avec du réseau.' : 'Bulletin à jour')); },
+  creer() { entrer(nouvelleCle()); }, rejoindre() { entrer(invitation); }, refuser() { invitation = null; afficher(); },
+  coller() { const c = cleDuLien($('lien').value); if (!c) return dire('Ce lien n’est pas une invitation SkiStations.'); invitation = c; afficher(); },
+  async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite à vous retrouver sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
+  partager() { reglerPartage(!partage()); garder(); }, async quitter() { await quitterGroupe(); afficher(); dire('Vous avez quitté le groupe'); },
+  ami(b) { const a = amis.get(b.dataset.id); centrer = false; boutonPosition(); aller('carte'); carte.map.easeTo({ center: a.pos, zoom: Math.max(15, carte.map.getZoom()) }); },
+  retrouver(b) { plan.mode = 'aller'; plan.vers = 'ami:' + b.dataset.id; if (position?.dedans) plan.de = 'moi'; aller('parcours'); calculer(); },
   poser() { poserToit = true; aller('carte'); dire('Touchez la carte à l’endroit de votre hébergement.'); },
 };
 function garder() { const y = contenu.scrollTop, x = contenu.querySelector('.defile')?.scrollLeft; afficher(); contenu.scrollTop = y; const d = contenu.querySelector('.defile'); if (d) d.scrollLeft = x; }
@@ -269,6 +350,12 @@ async function demarrer() {
   carte.map.on('dragstart', () => { if (centrer) { centrer = false; boutonPosition(); } });
   if (toit) placerToit(toit);
   document.body.dataset.pret = 'oui';
+  const inviter = () => { const c = cleDuLien(location.hash); if (!c) return; history.replaceState(null, '', location.pathname + location.search); if (c === groupe?.cle) return aller('amis'); invitation = c; choix = null; carte.choisir(null); aller('amis'); };
+  if (groupe && Date.now() - groupe.depuis > JOURS) { groupe = null; ecrire('groupe', null); }
+  if (groupe) ouvrirGroupe();
+  inviter(); addEventListener('hashchange', inviter);
+  setInterval(() => { annoncer(); dessinerAmis(); if (vue === 'amis' && !choix && groupe && !invitation) garder(); }, 20e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) liaison?.reveiller(); });
   actualiser();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (bulletin?.lu ?? 0) > 15 * 60e3) actualiser(); });
   addEventListener('online', actualiser);

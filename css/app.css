@@ -49,8 +49,10 @@ ul, ol { list-style: none; }
 #b-position[data-etat=suivi] { background: var(--balise) !important; }
 
 /* ---- onglets */
-#onglets { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--onglets); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(4, 1fr); background: var(--neige); border-top: 1px solid var(--trait); }
+#onglets { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--onglets); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(5, 1fr); background: var(--neige); border-top: 1px solid var(--trait); }
 #onglets button { display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--brume); }
+#onglets button { position: relative; }
+#onglets .partage::after { content: ''; position: absolute; top: 9px; left: calc(50% + 11px); width: 11px; height: 11px; border-radius: 50%; background: var(--balise); border: 2px solid var(--neige); }
 #onglets [aria-current] { color: var(--nuit); box-shadow: inset 0 3px var(--balise); }
 
 /* ---- feuille */
@@ -150,6 +152,14 @@ input[type=search], select { height: 48px; width: 100%; border: 1.5px solid var(
 .moi.cap::before { content: ''; position: absolute; left: 50%; top: -15px; margin-left: -8px; border: 8px solid transparent; border-top: 0; border-bottom: 12px solid var(--nuit); }
 .toit { width: 34px; height: 34px; border-radius: 10px; background: var(--nuit); color: #fff; border: 2px solid #fff; display: grid; place-items: center; box-shadow: var(--ombre); }
 .toit svg { width: 20px; height: 20px; }
+
+/* ---- amis */
+.ami { display: grid; justify-items: center; pointer-events: auto; cursor: pointer; }
+.ami span { background: var(--a); color: #fff; font: 750 17px/1 var(--signal); padding: 5px 9px 4px; border-radius: 9px; border: 2px solid #fff; box-shadow: var(--ombre); white-space: nowrap; }
+.ami i { width: 14px; height: 14px; border-radius: 50%; background: var(--a); border: 3px solid #fff; margin-top: 2px; box-shadow: 0 0 0 1.5px var(--a); }
+.ami.ancien { opacity: .55; }
+.rond { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--a); color: #fff; display: grid; place-items: center; font: 800 21px var(--signal); }
+.formulaire input { height: 50px; border: 1.5px solid var(--trait); border-radius: 12px; padding: 0 12px; font-size: 17px; color: var(--nuit); width: 100%; }
 
 /* ---- grand écran : la feuille devient un volet */
 @media (min-width: 860px) {

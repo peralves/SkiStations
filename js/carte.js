@@ -106,5 +106,11 @@ export class CarteStation {
       fn(trouves.find(f => f.properties.id)?.properties.id ?? null, [e.lngLat.lng, e.lngLat.lat]);
     });
   }
+  repereAmi(nom, teinte, auClic) {
+    const el = document.createElement('div'); el.className = 'ami'; el.style.setProperty('--a', teinte);
+    const t = document.createElement('span'); t.textContent = nom; el.append(t, document.createElement('i'));      // textContent : le nom vient d'un autre téléphone
+    el.addEventListener('click', e => { e.stopPropagation(); auClic(); });
+    return new Marker({ element: el, anchor: 'bottom', offset: [0, 7] });
+  }
   repere(classe, contenu = '') { const el = document.createElement('div'); el.className = classe; el.innerHTML = contenu; return new Marker({ element: el, rotationAlignment: 'map' }); }
 }
