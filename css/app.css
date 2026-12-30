@@ -242,11 +242,9 @@ input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2.5px solid var
 #poche strong { font: 300 64px/1 var(--titre); }
 #poche .infos p { margin-top: 12px; font-size: 15px; }
 #poche .glisser { position: absolute; left: 28px; right: 28px; bottom: calc(48px + env(safe-area-inset-bottom)); height: 60px; border: 1px solid #3a4153; border-radius: 30px; display: grid; place-items: center; font-size: 15px; }
-#poche .glisser input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0 6px; border: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: none; }
-#poche input::-webkit-slider-runnable-track { height: 48px; background: none; }
-#poche input::-moz-range-track { height: 48px; background: none; }
-#poche input::-webkit-slider-thumb { width: 48px; height: 48px; margin: 0; background: #596277; border: 0; box-shadow: none; }
-#poche input::-moz-range-thumb { width: 48px; height: 48px; background: #596277; border: 0; box-shadow: none; }
+#poche .glisser button { position: absolute; left: 5px; top: 5px; width: 48px; height: 48px; border-radius: 50%; background: #596277; touch-action: none; transition: transform .25s; }
+#poche .glisser button.tenue { transition: none; background: #8d95a6; }
+#poche:not(.visible) .glisser { pointer-events: none; }
 
 /* ---- grand écran : la feuille devient un volet flottant */
 @media (min-width: 860px) {
