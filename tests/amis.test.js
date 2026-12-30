@@ -21,3 +21,7 @@ test('les messages anormaux sont écartés', () => {
   assert.equal(lireMessage({ i: 'moi', t: 1 }, 'moi'), null); assert.equal(lireMessage({ i: 'a', t: Date.now() + 1e9 }, 'moi'), null); assert.equal(lireMessage(null, 'moi'), null);
   assert.equal(lireMessage({ i: 'a', t: 1, p: ['x', 2] }, 'moi').pos, null); assert.equal(lireMessage({ i: 'a', t: 1, n: 'x'.repeat(99) }, 'moi').nom.length, 14);
 });
+test('heure de présence et heure de position sont distinctes', () => {
+  const n = Date.now(); const a = lireMessage({ i: 'a', t: n - 60000, e: n, p: [7.1, 44.1] }, 'moi', n); assert.equal(a.vu, n); assert.equal(a.t, n - 60000);
+  assert.equal(lireMessage({ i: 'a', t: n }, 'moi', n).vu, n); assert.equal(lireMessage({ i: 'a', t: n, e: n + 1e9 }, 'moi', n).vu, n);
+});

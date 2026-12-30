@@ -35,6 +35,7 @@ Le GPS et l'installation demandent une adresse `https` (ou `localhost`). Avec Gi
 | `js/relief.js` | tuiles d'altitude fabriquées sur place |
 | `js/itineraire.js` | graphe du domaine, itinéraires et boucles |
 | `js/amis.js` | positions entre amis : chiffrement et relais MQTT |
+| `js/poche.js` | mode poche : écran noir gardé actif pour que le GPS continue |
 | `js/qr.js` | QR code d'invitation : affichage et lecture |
 | `js/icones.js` | icônes des remontées |
 | `js/bulletin.js` | lecture du bulletin de la station |
@@ -49,6 +50,7 @@ Ajouter son entrée dans `STATIONS` (`tools/build_station.py`), lancer l'outil s
 
 - Le bulletin est lu à travers le service public `r.jina.ai`, car la page de la station refuse la lecture directe. S'il tombe, l'appli garde le dernier bulletin, puis affiche « État inconnu » après 18 heures.
 - Le partage entre amis passe par deux relais MQTT publics et gratuits (EMQX, HiveMQ), sans garantie de service. Les messages sont chiffrés avec la clé du lien et ne sont pas conservés ; les relais voient les adresses IP et l'heure des messages. Toute personne qui a le lien peut suivre le groupe : pour changer, quitter et créer un nouveau groupe.
+- Une page web ne reçoit plus le GPS quand le téléphone est verrouillé. Le mode poche garde l'écran actif, noir et verrouillé au toucher. Un vrai suivi écran éteint demanderait une appli native.
 - Les durées sont des estimations.
 - L'appli est indépendante de la station et ne remplace ni le balisage, ni les consignes des pisteurs.
 

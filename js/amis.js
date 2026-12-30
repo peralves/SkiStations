@@ -76,7 +76,8 @@ const nombre = x => typeof x === 'number' && Number.isFinite(x);
 export function lireMessage(m, moi, maintenant = Date.now()) {
   if (!m || typeof m.i !== 'string' || m.i === moi || m.i.length > 24 || !nombre(m.t) || m.t > maintenant + 10 * 60e3) return null;
   const pos = Array.isArray(m.p) && m.p.length === 2 && m.p.every(nombre) && Math.abs(m.p[0]) <= 180 && Math.abs(m.p[1]) <= 90 ? m.p : null;
-  return { id: m.i, nom: String(m.n ?? '').trim().slice(0, 14) || 'Sans nom', t: m.t, pos, hors: !!m.h, pause: !!m.s, parti: !!m.q };
+  const vu = nombre(m.e) && m.e >= m.t && m.e <= maintenant + 10 * 60e3 ? m.e : m.t;   // heure d'envoi ; m.t est celle de la position
+  return { vu, id: m.i, nom: String(m.n ?? '').trim().slice(0, 14) || 'Sans nom', t: m.t, pos, hors: !!m.h, pause: !!m.s, parti: !!m.q };
 }
 
 /** Rejoint un groupe. `surAmi(ami)` à chaque message, `surLien(bool)` quand la connexion change. */
@@ -85,8 +86,8 @@ export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien }) {
   const recu = async o => {
     let m; try { m = await coffre.ouvrir(o); } catch { return; }                  // pas pour nous
     if (m.b && m.i !== moi && dernier) publier(dernier);                          // quelqu'un arrive : on se montre
-    const a = lireMessage(m, moi); if (!a || (vus.get(a.id) ?? 0) >= a.t) return; // déjà reçu par l'autre relais
-    vus.set(a.id, a.t); surAmi(a);
+    const a = lireMessage(m, moi); if (!a || (vus.get(a.id) ?? 0) >= a.vu) return; // déjà reçu par l'autre relais
+    vus.set(a.id, a.vu); surAmi(a);
   };
   const publier = async m => { const o = await coffre.fermer({ i: moi, n: nom, ...m }); return relais.map(r => r.publier(o)).some(Boolean); };
   const relais = RELAIS.map(u => new Relais(u, coffre.sujet, recu, ok => { surLien(relais.some(r => r.pret)); if (ok) publier({ b: 1 }).then(() => dernier && publier(dernier)); }));

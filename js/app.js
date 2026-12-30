@@ -7,6 +7,7 @@ import { plusProche, distance } from './geo.js';
 import { profil, legende } from './profil.js';
 import { iconeRemontee } from './icones.js';
 import { telecharger } from './gpx.js';
+import { entrerPoche, pochePossible } from './poche.js';
 import { lire, ecrire } from './stock.js';
 import { nouvelleCle, creerLien, lireLien, nettoyerNom, rejoindreGroupe } from './amis.js';
 import { dessinerQr, scanner, lirePhoto } from './qr.js';
@@ -278,7 +279,9 @@ const lien = () => creerLien(location.origin + location.pathname, groupe.cle, gr
 const titreGroupe = () => groupe.titre || 'Groupe d’amis';
 const ilya = t => { const m = Math.floor((Date.now() - t) / 60e3); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : 'il y a plus d’un jour'; };
 const marquer = () => { document.querySelector('[data-vue=amis]').classList.toggle('partage', partage()); $('onglets').classList.toggle('partage', partage()); };
-const enVue = a => a.pos && !a.hors && !a.pause && Date.now() - a.t < 3 * 3600e3;
+const enVue = a => a.pos && !a.hors && !a.pause && Date.now() - a.vu < 3 * 3600e3;
+/** « En ligne » si l'appli de l'ami est ouverte ; l'âge de sa position est donné dès qu'elle date. */
+const fraicheur = a => a.pause || Date.now() - a.vu > 30e3 ? ilya(a.t) : 'En ligne' + (Date.now() - a.t > 60e3 && !a.hors ? `, position d’${ilya(a.t)}` : '');
 
 async function ouvrirGroupe() {
   liaison = await rejoindreGroupe({
@@ -288,24 +291,39 @@ async function ouvrirGroupe() {
       const connu = amis.get(a.id);
       if (a.parti) { connu?.repere?.remove(); amis.delete(a.id); }
       else { if (!connu && Date.now() - a.t < 60e3) dire(`${a.nom} est dans le groupe`); amis.set(a.id, { ...a, repere: connu?.repere, nomRepere: connu?.nomRepere }); }
-      dessinerAmis(); if (vue === 'amis' && !choix && !invitation) garder();
+      dessinerAmis(); listerAmis();
     },
   });
   marquer(); if (partage()) ecouter(), boutonPosition(); else liaison.montrer({ s: 1, t: Date.now() });
+}
+/** Rafraîchit la liste au plus toutes les 2 s, jamais pendant un appui ou une sélection. */
+let appui = false;
+contenu.addEventListener('pointerdown', () => { appui = true; }); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { appui = false; }, 60));
+function listerAmis() {
+  if (listerAmis.t) return;
+  listerAmis.t = setTimeout(() => { listerAmis.t = 0; if (vue !== 'amis' || choix || invitation || !groupe || document.activeElement?.id === 'lien-groupe') return; appui ? listerAmis() : garder(); }, Math.max(150, 2000 - (Date.now() - (listerAmis.fait ?? 0))));
+  listerAmis.fait = Date.now();
+}
+/** À l'arrêt, le téléphone peut ne plus rien envoyer : on lui redemande une position fraîche. */
+function relancer() {
+  if (veille == null || document.hidden || !partage() || relancer.enCours || (position && Date.now() - position.t < RELANCE)) return;
+  relancer.enCours = true;
+  navigator.geolocation.getCurrentPosition(p => { relancer.enCours = false; if (veille != null) recevoir(p); }, () => { relancer.enCours = false; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
 }
 function dessinerAmis() {
   for (const a of amis.values()) {
     if (!enVue(a)) { a.repere?.remove(); a.repere = null; continue; }
     if (a.repere && a.nomRepere !== a.nom) { a.repere.remove(); a.repere = null; }
     if (!a.repere) { a.repere = carte.repereAmi(a.nom, encre(a.id), () => carte.map.easeTo({ center: a.pos, zoom: Math.max(15, carte.map.getZoom()) })).setLngLat(a.pos).addTo(carte.map); a.nomRepere = a.nom; }
-    a.repere.setLngLat(a.pos); a.repere.getElement().classList.toggle('ancien', Date.now() - a.t > 10 * 60e3);
+    a.repere.setLngLat(a.pos); a.repere.getElement().classList.toggle('ancien', Date.now() - a.vu > 10 * 60e3);
   }
 }
-/** Envoie sa position au groupe, au plus toutes les 12 s. Hors de la station, seul « hors du domaine » est transmis. */
+const CADENCE = 10e3, RELANCE = 8e3;                                          // ms entre deux envois ; âge à partir duquel on redemande une position
+/** Envoie sa position au groupe, toutes les 10 s, même à l'arrêt. Hors de la station, seul « hors du domaine » est transmis. */
 function annoncer(vite = false) {
-  if (!liaison || !partage() || !position || Date.now() - position.t > 90e3 || (!vite && Date.now() - envoi < 12e3)) return;
+  if (!liaison || !partage() || !position || (!vite && Date.now() - envoi < CADENCE - 300)) return;
   envoi = Date.now();
-  liaison.montrer(position.dedans ? { p: position.pos.map(x => Math.round(x * 1e5) / 1e5), t: position.t } : { h: 1, t: position.t });
+  liaison.montrer(position.dedans ? { p: position.pos.map(x => Math.round(x * 1e5) / 1e5), t: position.t, e: envoi } : { h: 1, t: position.t, e: envoi });
 }
 function reglerPartage(oui) {
   groupe.partage = oui; ecrire('groupe', groupe); marquer();
@@ -328,14 +346,15 @@ function endroit(a) {
 }
 function vueAmis() {
   const prenom = `<label>Votre prénom<input id="prenom" maxlength="14" autocomplete="given-name" value="${html(lire('prenom', ''))}"></label>`;
-  const note = '<p class="note">Chaque groupe a sa propre clé secrète, tirée au hasard et contenue dans le lien. Sans ce lien, personne ne peut trouver le groupe ni lire les positions, même en connaissant son nom. Tout est chiffré sur votre téléphone, puis passe par deux relais publics gratuits. En dehors de la station, votre position n’est pas envoyée. Le partage marche quand l’appli est ouverte, écran allumé, avec du réseau.</p>';
+  const note = '<p class="note">Chaque groupe a sa propre clé secrète, tirée au hasard et contenue dans le lien. Sans ce lien, personne ne peut trouver le groupe ni lire les positions, même en connaissant son nom. Tout est chiffré sur votre téléphone, puis passe par deux relais publics gratuits. En dehors de la station, votre position n’est pas envoyée. La position part toutes les 10 secondes quand l’appli est à l’écran ou en mode poche, avec du réseau. Elle s’arrête si le téléphone est verrouillé.</p>';
   if (invitation) return `<h2 class="titre">Rejoindre « ${html(invitation.titre)} »</h2><p class="sous" style="margin:6px 0 16px">${groupe ? 'Vous quitterez « ${html(titreGroupe())} ». ' : ''}Vous verrez la position des membres dans la station, et ils verront la vôtre.</p><div class="formulaire">${prenom}<button class="action principale" type="button" data-f="rejoindre">Rejoindre et partager ma position</button><button class="action" type="button" data-f="refuser">Ne pas rejoindre</button></div>${note}`;
   if (!groupe) return `<h2 class="titre">Se retrouver entre amis</h2><p class="sous" style="margin:6px 0 16px">Créez un groupe, envoyez le lien ou montrez le QR code, et chacun apparaît sur la carte.</p><div class="formulaire"><label>Nom du groupe<input id="titre-groupe" maxlength="24" placeholder="Isola entre amis" autocomplete="off"></label>${prenom}<button class="action principale" type="button" data-f="creer">Créer un groupe et partager ma position</button><p class="sous" style="margin-top:10px">Un ami a déjà un groupe ?</p><button class="action" type="button" data-f="scanner">Scanner son QR code</button>${scanEchec ? `<div id="echec-scan" class="alerte" role="alert"><p>${scanEchec}</p><p>Vous pouvez aussi prendre le QR code en photo, ou choisir une capture d’écran.</p><label class="action principale">Prendre une photo<input type="file" id="photo-qr" accept="image/*"></label></div>` : ''}<label>Ou collez son lien<input id="lien" placeholder="Collez-le ici" inputmode="url"></label><button class="action" type="button" data-f="coller">Ouvrir ce lien</button></div>${note}`;
-  const l = [...amis.values()].sort((a, b) => b.t - a.t);
+  const l = [...amis.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   return `<h2 class="titre">${html(titreGroupe())}</h2><p class="sous" style="margin:4px 0 14px">${enLigne ? 'Connecté' : 'Pas de connexion. Nouvel essai automatique.'}</p>
     <div class="actions"><button class="action principale" type="button" data-f="inviter">Envoyer le lien</button><button class="action" type="button" data-f="montrerqr" aria-pressed="${qrVisible}">QR code</button>${qrVisible ? `<div class="cadre-qr">${dessinerQr(lien())}<p>À scanner avec l’appareil photo du téléphone</p></div>` : ''}<label class="champ-lien">Lien secret du groupe<input id="lien-groupe" readonly value="${html(lien())}"></label><button class="action large" type="button" data-f="partager" aria-pressed="${partage()}">${partage() ? 'Position partagée' : 'Partager ma position'}</button></div>
+    ${partage() && pochePossible() ? '<button class="action principale large" style="margin-top:10px" type="button" data-f="poche">Mettre le téléphone en poche</button><p class="note" style="margin-top:10px">Pour que vos amis continuent à vous voir : l’écran devient noir mais reste actif. Ne verrouillez pas le téléphone avec le bouton.</p>' : ''}
     ${partage() && !position ? '<p class="sous" style="margin-top:12px">Recherche de votre position…</p>' : partage() && !position.dedans ? '<p class="sous" style="margin-top:12px">Vous êtes hors de la station : vos amis ne voient pas où vous êtes.</p>' : ''}
-    <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${ilya(a.t)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien ou montrez le QR code.</li>'}</ul>
+    <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${fraicheur(a)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien ou montrez le QR code.</li>'}</ul>
     <button class="action large" style="margin-top:14px" type="button" data-f="quitter">Quitter le groupe</button>${note}`;
 }
 
@@ -370,6 +389,10 @@ const actions = {
     }
   },
   async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite dans le groupe « ${titreGroupe()} » sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
+  async poche() {
+    try { await entrerPoche(() => !position ? 'Recherche de votre position…' : !position.dedans ? 'Hors du domaine : position non envoyée' : !enLigne ? 'Pas de réseau, envoi en attente' : `Position envoyée il y a ${Math.max(0, Math.round((Date.now() - envoi) / 1000))} s`, () => { if (vue === 'amis' && !choix) garder(); }); }
+    catch { dire('L’écran ne peut pas rester allumé. Désactivez l’économie d’énergie, puis réessayez.'); }
+  },
   partager() { reglerPartage(!partage()); garder(); }, async quitter() { await quitterGroupe(); afficher(); dire('Vous avez quitté le groupe'); },
   ami(b) { const a = amis.get(b.dataset.id); centrer = false; boutonPosition(); aller('carte'); carte.map.easeTo({ center: a.pos, zoom: Math.max(15, carte.map.getZoom()) }); },
   retrouver(b) { plan.mode = 'aller'; plan.vers = 'ami:' + b.dataset.id; if (position?.dedans) plan.de = 'moi'; aller('parcours'); calculer(); },
@@ -428,7 +451,8 @@ async function demarrer() {
   if (groupe && Date.now() - groupe.depuis > JOURS) { groupe = null; ecrire('groupe', null); }
   if (groupe) ouvrirGroupe();
   inviter(); addEventListener('hashchange', inviter);
-  setInterval(() => { annoncer(); dessinerAmis(); if (vue === 'amis' && !choix && groupe && !invitation) garder(); }, 20e3);
+  setInterval(() => { if (!groupe) return; relancer(); annoncer(); }, 1000);
+  setInterval(() => { if (groupe) { dessinerAmis(); listerAmis(); } }, 15e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) liaison?.reveiller(); });
   actualiser();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (bulletin?.lu ?? 0) > 15 * 60e3) actualiser(); });
