@@ -154,6 +154,9 @@ input[type=range]::-webkit-slider-runnable-track { height: 6px; background: none
 input[type=range]::-moz-range-track { height: 6px; background: none; }
 .double { position: relative; height: 44px; }
 .double::before { content: ''; position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--filet) calc(15px + (100% - 30px) * var(--a)), var(--encre) 0 calc(15px + (100% - 30px) * var(--b)), var(--filet) 0); }
+.reperes { position: relative; height: 24px; margin: -4px 15px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.reperes i { position: absolute; left: calc(100% * var(--x)); transform: translateX(-50%); font-style: normal; padding-top: 7px; }
+.reperes i::before { content: ''; position: absolute; left: 50%; top: 0; width: 1px; height: 5px; background: #a4abbb; }
 .formulaire .double input { position: absolute; inset: 0; pointer-events: none; }
 .double input::-webkit-slider-thumb { pointer-events: auto; }
 .double input::-moz-range-thumb { pointer-events: auto; }

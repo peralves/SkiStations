@@ -1,6 +1,6 @@
 // Profil d'altitude d'une piste : silhouette de la pente, soulignée d'un trait dont la couleur dit la raideur.
 import { distance } from './geo.js';
-export const PENTES = [[15, '#9fb3d9', '&lt; 15 %'], [30, '#3f62ad', '15–30 %'], [45, '#e08a3c', '30–45 %'], [Infinity, '#bd2a3f', '&gt; 45 %']];
+export const PENTES = [[15, '#9fb3d9', '&lt; 9°'], [30, '#3f62ad', '9–17°'], [45, '#e08a3c', '17–24°'], [Infinity, '#bd2a3f', '&gt; 24°']];
 
 export function profil(trace, le = null) {
   const L = 350, H = 128, bas = 22, haut = 12, m = 4;

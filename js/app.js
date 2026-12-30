@@ -28,7 +28,7 @@ let bulletin = null, meteo = null, erreurBulletin = false;
 let vue = 'carte', choix = null, position = null, veille = null, centrer = false, poserToit = false, repereMoi, repereToit;
 const faites = new Set(lire('faites', [])), favoris = new Set(lire('favoris', []));
 let toit = lire('toit', null);
-const filtre = { genre: 'pistes', couleurs: new Set(), ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, lmin: 0, lmax: Infinity, tri: 'couleur', texte: '', texteRemontees: '' };
+const filtre = { genre: 'pistes', couleurs: new Set(), ouvertes: false, damees: false, reste: false, favoris: false, pmin: 0, pmax: Infinity, lmin: 0, lmax: Infinity, tri: 'couleur', texte: '', texteRemontees: '' };
 const plan = { mode: 'aller', de: 'village', vers: '', niveau: 'rouge', sansTeleski: false, ouvert: true, heures: 2, resultat: null, etape: 0, echec: '' };
 
 /* ---------- état des pistes ---------- */
@@ -109,7 +109,7 @@ function fiche(o) {
   const ici = piste && position ? plusProche(position.pos, o.trace) : null;
   return `<div class="entete ${o.couleur ?? ''}">${marque(o)}<div><h2 class="titre">${o.nom}</h2><p class="sous">${piste ? 'Piste ' + o.couleur : o.type + (o.rapide ? ' rapide' : '')}<span class="ecart"></span>${puceEtat(o.id)}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer">${ICONES.croix}</button></div>`
     + (piste ? profil(o.trace, ici?.d < 40 ? ici.le : null) + legende
-      + chiffres([['Longueur', km(o.longueur)], ['Dénivelé', nb(o.haut - o.bas, ' m')], ['Pente max', o.penteMax + ' %'], e.damee != null && ['Damée', e.damee ? 'Oui' : 'Non']])
+      + chiffres([['Longueur', km(o.longueur)], ['Dénivelé', nb(o.haut - o.bas, ' m')], ['Pente max', Math.round(degres(o.penteMax)) + '°'], e.damee != null && ['Damée', e.damee ? 'Oui' : 'Non']])
       + `<div class="actions"><button class="action principale" type="button" data-f="yaller">Y aller</button><button class="action" type="button" data-f="faite" aria-pressed="${faites.has(o.id)}">${faites.has(o.id) ? 'Déjà faite' : 'Marquer faite'}</button><button class="action" type="button" data-f="favori" aria-pressed="${favoris.has(o.id)}">${favoris.has(o.id) ? 'Dans mes favoris' : 'Ajouter aux favoris'}</button><button class="action" type="button" data-f="gpx">Fichier GPX</button></div>`
       : chiffres([['Longueur', km(o.longueur)], ['Départ', nb(o.bas, ' m')], ['Arrivée', nb(o.haut, ' m')], o.places && ['Places', o.places], o.debit && ['Débit', nb(o.debit, '/h')]])
       + '<div class="actions"><button class="action principale large" type="button" data-f="yaller">Y aller</button></div>');
@@ -118,17 +118,18 @@ function fiche(o) {
 /* ---------- liste ---------- */
 function rang(o, extra = '') {
   const piste = !!o.couleur, ferme = etat(o.id) === 'ferme';
-  return `<li class="rang ${o.couleur ?? ''} ${ferme ? 'fermee' : ''}"><button type="button" data-f="voir" data-id="${o.id}">${marque(o)}<span><b>${o.nom}${favoris.has(o.id) ? ' ★' : ''}</b><span class="sous">${piste ? `${km(o.longueur)}, ${o.haut - o.bas} m de dénivelé, max ${o.penteMax} %` : `${o.type}${o.rapide ? ' rapide' : ''}, ${o.bas} à ${o.haut} m`}</span><br>${puceEtat(o.id)}</span></button>${extra}</li>`;
+  return `<li class="rang ${o.couleur ?? ''} ${ferme ? 'fermee' : ''}"><button type="button" data-f="voir" data-id="${o.id}">${marque(o)}<span><b>${o.nom}${favoris.has(o.id) ? ' ★' : ''}</b><span class="sous">${piste ? `${km(o.longueur)}, ${o.haut - o.bas} m de dénivelé, max ${pente(o.penteMax)}` : `${o.type}${o.rapide ? ' rapide' : ''}, ${o.bas} à ${o.haut} m`}</span><br>${puceEtat(o.id)}</span></button>${extra}</li>`;
 }
 function listeFiltree() {
   if (filtre.genre === 'remontees') return station.remontees.filter(r => cle(r.nom).includes(cle(filtre.texteRemontees)) && (!filtre.remOuvertes || accessible(r.id))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const tri = { couleur: (a, b) => NIVEAUX.indexOf(a.couleur) - NIVEAUX.indexOf(b.couleur) || a.nom.localeCompare(b.nom, 'fr'), nom: (a, b) => a.nom.localeCompare(b.nom, 'fr'), longueur: (a, b) => b.longueur - a.longueur, douce: (a, b) => a.penteMax - b.penteMax, raide: (a, b) => b.penteMax - a.penteMax }[filtre.tri];
   return retenues().sort(tri);
 }
+const degres = pc => Math.atan(pc / 100) * 180 / Math.PI, pente = pc => `${Math.round(degres(pc))}° (${pc}\u00a0%)`;
 /** Une piste passe-t-elle le filtre en cours ? Sert à la liste et à la carte. */
 const passe = p => cle(p.nom).includes(cle(filtre.texte)) && (!filtre.couleurs.size || filtre.couleurs.has(p.couleur)) && (!filtre.ouvertes || accessible(p.id)) && (!filtre.damees || (!perime() && bulletin.etats[p.id]?.damee === true))
-  && (!filtre.reste || !faites.has(p.id)) && (!filtre.favoris || favoris.has(p.id)) && (!filtre.pente || p.penteMax <= filtre.pente) && p.longueur >= filtre.lmin && p.longueur <= filtre.lmax;
-const filtreActif = () => !!(cle(filtre.texte) || filtre.couleurs.size || filtre.ouvertes || filtre.damees || filtre.reste || filtre.favoris || filtre.pente || filtre.lmin || filtre.lmax < Infinity);
+  && (!filtre.reste || !faites.has(p.id)) && (!filtre.favoris || favoris.has(p.id)) && degres(p.penteMax) >= filtre.pmin && degres(p.penteMax) <= filtre.pmax && p.longueur >= filtre.lmin && p.longueur <= filtre.lmax;
+const filtreActif = () => !!(cle(filtre.texte) || filtre.couleurs.size || filtre.ouvertes || filtre.damees || filtre.reste || filtre.favoris || filtre.pmin || filtre.pmax < Infinity || filtre.lmin || filtre.lmax < Infinity);
 const retenues = () => station.pistes.filter(passe);
 function redessiner() {
   carte.dessiner(etat, passe);
@@ -140,32 +141,38 @@ function filtrer(rendre = true) {
   redessiner(); if (rendre) garder(); else { $('liste').innerHTML = lignesListe(); compter(); if ($('effacer-filtre')) $('effacer-filtre').hidden = !filtreActif(); }
   clearTimeout(filtrer.t); filtrer.t = setTimeout(() => { const l = retenues(); if (vue === 'filtre' && l.length && filtreActif()) carte.cadrer(l.map(p => p.trace), hauteur()); }, 350);
 }
-function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, lmin: 0, lmax: Infinity, texte: '' }); redessiner(); }
+function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvertes: false, damees: false, reste: false, favoris: false, pmin: 0, pmax: Infinity, lmin: 0, lmax: Infinity, texte: '' }); redessiner(); }
 const compter = () => contenu.querySelectorAll('.compte-filtre').forEach(c => { c.innerHTML = texteCompte(); });
 /** « 12 / 44 pistes » : ce que montre la liste, sur le total. */
 const texteCompte = () => { const P = filtre.genre === 'pistes'; return `<b>${listeFiltree().length}</b> / ${station[filtre.genre].length} ${P ? 'pistes' : 'remontées'}`; };
 const pucesCouleur = () => NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('');
 const pucesEtat = () => puce('ouvertes', 'Ouvertes', filtre.ouvertes) + puce('damees', 'Damées', filtre.damees) + puce('reste', 'À faire', filtre.reste) + puce('favoris', 'Favoris', filtre.favoris);
-const PAS = 100, echelle = () => Math.ceil(Math.max(...station.pistes.map(p => p.longueur)) / PAS) * PAS;
-function texteLongueur() { const { lmin: a, lmax: b } = filtre; return !a && b === Infinity ? 'toutes' : !a ? 'jusqu’à ' + km(b) : b === Infinity ? 'au moins ' + km(a) : `de ${km(a)} à ${km(b)}`; }
+/** Réglages des doubles curseurs : pas, échelle, écriture d'une valeur. Les bornes sont dans filtre.<clé>min et filtre.<clé>max. */
+const REGLETTES = {
+  p: { nom: 'Pente la plus forte', pas: 5, valeur: p => degres(p.penteMax), ecrire: v => v + '°', reperes: true },
+  l: { nom: 'Longueur', pas: 100, valeur: p => p.longueur, ecrire: km },
+};
+const echelle = k => { const { pas, valeur } = REGLETTES[k]; return Math.ceil(Math.max(...station.pistes.map(valeur)) / pas) * pas; };
+function texteBornes(k) { const a = filtre[k + 'min'], b = filtre[k + 'max'], { ecrire: e } = REGLETTES[k]; return !a && b === Infinity ? 'toutes' : !a ? 'jusqu’à ' + e(b) : b === Infinity ? 'au moins ' + e(a) : `de ${e(a)} à ${e(b)}`; }
 /** Deux curseurs superposés : seules les pastilles réagissent au doigt. Au bout de l'échelle, pas de limite. */
-function curseurLongueur() {
-  const max = echelle(), a = filtre.lmin, b = Math.min(filtre.lmax, max), un = (id, v, nom) => `<input type="range" id="${id}" min="0" max="${max}" step="${PAS}" value="${v}" aria-label="${nom}" aria-valuetext="${km(v)}">`;
-  return `<div class="curseur"><span>Longueur<output id="valeur-longueur">${texteLongueur()}</output></span><div class="double" style="--a:${a / max};--b:${b / max}">${un('lmin', a, 'Longueur minimale')}${un('lmax', b, 'Longueur maximale')}</div></div>`;
+function curseurDouble(k) {
+  const { nom, pas, ecrire: e, reperes } = REGLETTES[k], max = echelle(k), a = filtre[k + 'min'], b = Math.min(filtre[k + 'max'], max);
+  const un = (id, v, quoi) => `<input type="range" id="${id}" data-regle="${k}" min="0" max="${max}" step="${pas}" value="${v}" aria-label="${nom}, ${quoi}" aria-valuetext="${e(v)}">`;
+  const crans = reperes ? `<div class="reperes" aria-hidden="true">${Array.from({ length: max / pas + 1 }, (_, i) => `<i style="--x:${i * pas / max}">${e(i * pas)}</i>`).join('')}</div>` : '';
+  return `<div class="curseur"><span>${nom}<output id="valeur-${k}">${texteBornes(k)}</output></span><div class="double" style="--a:${a / max};--b:${b / max}">${un(k + 'min', a, 'minimum')}${un(k + 'max', b, 'maximum')}</div>${crans}</div>`;
 }
-function glisserLongueur(c) {
-  const max = +c.max, A = $('lmin'), B = $('lmax');
-  if (c === A) A.value = Math.min(+A.value, +B.value - PAS); else B.value = Math.max(+B.value, +A.value + PAS);   // les pastilles ne se croisent pas
-  filtre.lmin = +A.value; filtre.lmax = +B.value >= max ? Infinity : +B.value;
+function glisserBorne(c) {
+  const k = c.dataset.regle, { pas, ecrire: e } = REGLETTES[k], max = +c.max, A = $(k + 'min'), B = $(k + 'max');
+  if (c === A) A.value = Math.min(+A.value, +B.value - pas); else B.value = Math.max(+B.value, +A.value + pas);   // les pastilles ne se croisent pas
+  filtre[k + 'min'] = +A.value; filtre[k + 'max'] = +B.value >= max ? Infinity : +B.value;
   c.parentElement.style.setProperty('--a', A.value / max); c.parentElement.style.setProperty('--b', B.value / max);
-  A.style.zIndex = +A.value > max / 2 ? 2 : ''; c.setAttribute('aria-valuetext', km(+c.value)); $('valeur-longueur').textContent = texteLongueur(); filtrer(false);
+  A.style.zIndex = +A.value > max / 2 ? 2 : ''; c.setAttribute('aria-valuetext', e(+c.value)); $('valeur-' + k).textContent = texteBornes(k); filtrer(false);
 }
 function vueFiltre() {
   filtre.genre = 'pistes';
   return `<div class="entete"><div><h2 class="compte">Filtrer les pistes</h2><p class="compte-filtre" aria-live="polite">${texteCompte()}</p></div><button class="fermer" type="button" data-f="fermer" aria-label="Fermer le filtre">${ICONES.croix}</button></div>
     <div class="formulaire"><div class="ligne defile">${pucesCouleur()}</div><div class="ligne defile">${pucesEtat()}</div>
-    <div class="champ">Pente la plus forte${segments('pente', [[0, 'Toutes'], [30, '≤ 30 %'], [40, '≤ 40 %'], [50, '≤ 50 %']], filtre.pente)}</div>
-    ${curseurLongueur()}
+    ${curseurDouble('p')}${curseurDouble('l')}
     <button class="action" id="effacer-filtre" type="button" data-f="effacerfiltre" ${filtreActif() ? '' : 'hidden'}>Tout effacer</button></div>
     <div class="barre-liste"><input type="search" id="recherche" placeholder="Nom de la piste" aria-label="Nom de la piste" value="${html(filtre.texte)}"><p class="compte-filtre" aria-hidden="true">${texteCompte()}</p></div><ul id="liste" class="longue">${lignesListe()}</ul>`;
 }
@@ -473,7 +480,7 @@ const actions = {
   remouvertes() { filtre.remOuvertes = !filtre.remOuvertes; garder(); },
   genre(b) { filtre.genre = b.dataset.v; afficher(); }, ouvertes() { filtre.ouvertes = !filtre.ouvertes; filtrer(); }, reste() { filtre.reste = !filtre.reste; filtrer(); }, favoris() { filtre.favoris = !filtre.favoris; filtrer(); },
   couleur(b) { const c = NIVEAUX.find(n => b.classList.contains(n)); filtre.couleurs.has(c) ? filtre.couleurs.delete(c) : filtre.couleurs.add(c); filtrer(); },
-  pente(b) { filtre.pente = +b.dataset.v; filtrer(); }, damees() { filtre.damees = !filtre.damees; filtrer(); }, effacerfiltre() { viderFiltre(); garder(); },
+ damees() { filtre.damees = !filtre.damees; filtrer(); }, effacerfiltre() { viderFiltre(); garder(); },
   mode(b) { plan.mode = b.dataset.v; plan.echec = ''; garder(); }, heures(b) { plan.heures = +b.dataset.v; garder(); }, niveau(b) { plan.niveau = b.dataset.v; garder(); },
   sansteleski() { plan.sansTeleski = !plan.sansTeleski; garder(); }, ouvert() { plan.ouvert = !plan.ouvert; garder(); }, calculer,
   effacer() { plan.resultat = null; carte.montrerParcours(null); cran('haut'); afficher(); },
@@ -526,7 +533,7 @@ contenu.addEventListener('focusin', e => {
   if (e.target.id === 'recherche' && vue === 'filtre') { cran('haut'); setTimeout(() => { const b = contenu.querySelector('.barre-liste'); if (b) contenu.scrollTop += b.getBoundingClientRect().top - contenu.getBoundingClientRect().top; }, 360); }
   if (e.target.id === 'lien-groupe') e.target.select(); });
 contenu.oninput = e => {
-  if (e.target.id === 'lmin' || e.target.id === 'lmax') glisserLongueur(e.target);
+  if (e.target.dataset.regle) glisserBorne(e.target);
   if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); compter(); } } };
 contenu.onchange = async e => { const { id, value } = e.target;
   if (id.startsWith('stats-')) {
