@@ -28,7 +28,7 @@ let bulletin = null, meteo = null, erreurBulletin = false;
 let vue = 'carte', choix = null, position = null, veille = null, centrer = false, poserToit = false, repereMoi, repereToit;
 const faites = new Set(lire('faites', [])), favoris = new Set(lire('favoris', []));
 let toit = lire('toit', null);
-const filtre = { genre: 'pistes', couleurs: new Set(), ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, longueur: 0, tri: 'couleur', texte: '', texteRemontees: '' };
+const filtre = { genre: 'pistes', couleurs: new Set(), ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, lmin: 0, lmax: Infinity, tri: 'couleur', texte: '', texteRemontees: '' };
 const plan = { mode: 'aller', de: 'village', vers: '', niveau: 'rouge', sansTeleski: false, ouvert: true, heures: 2, resultat: null, etape: 0, echec: '' };
 
 /* ---------- état des pistes ---------- */
@@ -127,8 +127,8 @@ function listeFiltree() {
 }
 /** Une piste passe-t-elle le filtre en cours ? Sert à la liste et à la carte. */
 const passe = p => cle(p.nom).includes(cle(filtre.texte)) && (!filtre.couleurs.size || filtre.couleurs.has(p.couleur)) && (!filtre.ouvertes || accessible(p.id)) && (!filtre.damees || (!perime() && bulletin.etats[p.id]?.damee === true))
-  && (!filtre.reste || !faites.has(p.id)) && (!filtre.favoris || favoris.has(p.id)) && (!filtre.pente || p.penteMax <= filtre.pente) && (!filtre.longueur || p.longueur >= filtre.longueur);
-const filtreActif = () => !!(cle(filtre.texte) || filtre.couleurs.size || filtre.ouvertes || filtre.damees || filtre.reste || filtre.favoris || filtre.pente || filtre.longueur);
+  && (!filtre.reste || !faites.has(p.id)) && (!filtre.favoris || favoris.has(p.id)) && (!filtre.pente || p.penteMax <= filtre.pente) && p.longueur >= filtre.lmin && p.longueur <= filtre.lmax;
+const filtreActif = () => !!(cle(filtre.texte) || filtre.couleurs.size || filtre.ouvertes || filtre.damees || filtre.reste || filtre.favoris || filtre.pente || filtre.lmin || filtre.lmax < Infinity);
 const retenues = () => station.pistes.filter(passe);
 function redessiner() {
   carte.dessiner(etat, passe);
@@ -140,16 +140,25 @@ function filtrer(rendre = true) {
   redessiner(); if (rendre) garder(); else { $('liste').innerHTML = lignesListe(); compter(); if ($('effacer-filtre')) $('effacer-filtre').hidden = !filtreActif(); }
   clearTimeout(filtrer.t); filtrer.t = setTimeout(() => { const l = retenues(); if (vue === 'filtre' && l.length && filtreActif()) carte.cadrer(l.map(p => p.trace), hauteur()); }, 350);
 }
-function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, longueur: 0, texte: '' }); redessiner(); }
+function viderFiltre() { filtre.couleurs.clear(); Object.assign(filtre, { ouvertes: false, damees: false, reste: false, favoris: false, pente: 0, lmin: 0, lmax: Infinity, texte: '' }); redessiner(); }
 const compter = () => contenu.querySelectorAll('.compte-filtre').forEach(c => { c.innerHTML = texteCompte(); });
 /** « 12 / 44 pistes » : ce que montre la liste, sur le total. */
 const texteCompte = () => { const P = filtre.genre === 'pistes'; return `<b>${listeFiltree().length}</b> / ${station[filtre.genre].length} ${P ? 'pistes' : 'remontées'}`; };
 const pucesCouleur = () => NIVEAUX.map(c => puce('couleur', c[0].toUpperCase() + c.slice(1) + 's', filtre.couleurs.has(c), 'couleur ' + c)).join('');
 const pucesEtat = () => puce('ouvertes', 'Ouvertes', filtre.ouvertes) + puce('damees', 'Damées', filtre.damees) + puce('reste', 'À faire', filtre.reste) + puce('favoris', 'Favoris', filtre.favoris);
-const texteLongueur = m => m ? 'au moins ' + km(m) : 'toutes';
+const PAS = 100, echelle = () => Math.ceil(Math.max(...station.pistes.map(p => p.longueur)) / PAS) * PAS;
+function texteLongueur() { const { lmin: a, lmax: b } = filtre; return !a && b === Infinity ? 'toutes' : !a ? 'jusqu’à ' + km(b) : b === Infinity ? 'au moins ' + km(a) : `de ${km(a)} à ${km(b)}`; }
+/** Deux curseurs superposés : seules les pastilles réagissent au doigt. Au bout de l'échelle, pas de limite. */
 function curseurLongueur() {
-  const max = Math.floor(Math.max(...station.pistes.map(p => p.longueur)) / 100) * 100, v = filtre.longueur;
-  return `<label class="curseur"><span>Longueur<output id="valeur-longueur">${texteLongueur(v)}</output></span><input type="range" id="longueur" min="0" max="${max}" step="100" value="${v}" aria-valuetext="${texteLongueur(v)}" style="--p:${v / max * 100}%"></label>`;
+  const max = echelle(), a = filtre.lmin, b = Math.min(filtre.lmax, max), un = (id, v, nom) => `<input type="range" id="${id}" min="0" max="${max}" step="${PAS}" value="${v}" aria-label="${nom}" aria-valuetext="${km(v)}">`;
+  return `<div class="curseur"><span>Longueur<output id="valeur-longueur">${texteLongueur()}</output></span><div class="double" style="--a:${a / max};--b:${b / max}">${un('lmin', a, 'Longueur minimale')}${un('lmax', b, 'Longueur maximale')}</div></div>`;
+}
+function glisserLongueur(c) {
+  const max = +c.max, A = $('lmin'), B = $('lmax');
+  if (c === A) A.value = Math.min(+A.value, +B.value - PAS); else B.value = Math.max(+B.value, +A.value + PAS);   // les pastilles ne se croisent pas
+  filtre.lmin = +A.value; filtre.lmax = +B.value >= max ? Infinity : +B.value;
+  c.parentElement.style.setProperty('--a', A.value / max); c.parentElement.style.setProperty('--b', B.value / max);
+  A.style.zIndex = +A.value > max / 2 ? 2 : ''; c.setAttribute('aria-valuetext', km(+c.value)); $('valeur-longueur').textContent = texteLongueur(); filtrer(false);
 }
 function vueFiltre() {
   filtre.genre = 'pistes';
@@ -517,10 +526,7 @@ contenu.addEventListener('focusin', e => {
   if (e.target.id === 'recherche' && vue === 'filtre') { cran('haut'); setTimeout(() => { const b = contenu.querySelector('.barre-liste'); if (b) contenu.scrollTop += b.getBoundingClientRect().top - contenu.getBoundingClientRect().top; }, 360); }
   if (e.target.id === 'lien-groupe') e.target.select(); });
 contenu.oninput = e => {
-  if (e.target.id === 'longueur') {
-    const c = e.target; filtre.longueur = +c.value; c.style.setProperty('--p', c.value / c.max * 100 + '%');
-    $('valeur-longueur').textContent = texteLongueur(filtre.longueur); c.setAttribute('aria-valuetext', texteLongueur(filtre.longueur)); filtrer(false);
-  }
+  if (e.target.id === 'lmin' || e.target.id === 'lmax') glisserLongueur(e.target);
   if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); compter(); } } };
 contenu.onchange = async e => { const { id, value } = e.target;
   if (id.startsWith('stats-')) {
