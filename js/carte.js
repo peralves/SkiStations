@@ -20,7 +20,7 @@ export class CarteStation {
     this.map = new Carte({
       container: 'carte', ...(innerWidth >= 860 ? { bounds: this.bornes, fitBoundsOptions: { padding: { top: 60, bottom: 60, left: 140, right: 100 } } }
         : { center: [(this.bornes[0][0] + this.bornes[1][0]) / 2, (this.bornes[0][1] + this.bornes[1][1]) / 2], zoom: 12.75 }),
-      maxBounds: [[o - 0.03, s - 0.025], [e + 0.03, n + 0.025]], minZoom: 10.5, maxZoom: 18, maxPitch: 75, attributionControl: false, clickTolerance: 6,
+      maxBounds: [[o - 0.05, s - 0.07], [e + 0.05, n + 0.05]], minZoom: 10.5, maxZoom: 18, maxPitch: 75, attributionControl: false, clickTolerance: 6,
       style: {
         version: 8,
         sources: { fond: { type: 'geojson', data: fond }, hors: { type: 'geojson', data: this.hors() }, ombre: src(), terrain: src(), pistes: { type: 'geojson', data: VIDE }, remontees: { type: 'geojson', data: VIDE }, points: { type: 'geojson', data: this.points() }, choix: { type: 'geojson', data: VIDE }, parcours: { type: 'geojson', data: VIDE } },
@@ -34,7 +34,7 @@ export class CarteStation {
   }
 
   couches() {
-    const F = k => ['==', ['get', 'k'], k], ouverte = ['!=', ['get', 'etat'], 'ferme'], fermee = ['==', ['get', 'etat'], 'ferme'], rond = { 'line-cap': 'round', 'line-join': 'round' };
+    const F = k => ['==', ['get', 'k'], k], ouverte = ['!', ['in', ['get', 'etat'], ['literal', ['ferme', 'ecartee']]]], fermee = ['==', ['get', 'etat'], 'ferme'], rond = { 'line-cap': 'round', 'line-join': 'round' };
     return [
       { id: 'sol', type: 'background', paint: { 'background-color': '#f3f3f8' } },
       { id: 'ombre', type: 'hillshade', source: 'ombre', paint: { 'hillshade-exaggeration': 0.36, 'hillshade-shadow-color': '#4d5a8c', 'hillshade-highlight-color': '#ffd9c4', 'hillshade-accent-color': '#9097ba', 'hillshade-illumination-direction': 305 } },
@@ -46,6 +46,7 @@ export class CarteStation {
       { id: 'bati', type: 'fill-extrusion', source: 'fond', filter: F('bati'), minzoom: 13, paint: { 'fill-extrusion-color': '#b9b2b6', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.9 } },
       { id: 'hors', type: 'fill', source: 'hors', paint: { 'fill-color': '#e9ebf2', 'fill-antialias': false } },
       { id: 'choix', type: 'line', source: 'choix', layout: rond, paint: { 'line-color': '#e2572b', 'line-width': large(9, 17, 40), 'line-opacity': 0.95 } },
+      { id: 'pistes-ecartees', type: 'line', source: 'pistes', filter: ['==', ['get', 'etat'], 'ecartee'], layout: rond, paint: { 'line-color': '#8389a0', 'line-opacity': 0.6, 'line-width': large(1.4, 3, 9) } },
       { id: 'pistes-bord', type: 'line', source: 'pistes', filter: ouverte, layout: rond, paint: { 'line-color': '#ffffff', 'line-width': large(4, 8.6, 25) } },
       { id: 'pistes-fermees', type: 'line', source: 'pistes', filter: fermee, layout: { 'line-join': 'round' }, paint: { 'line-color': COULEUR, 'line-opacity': 0.42, 'line-width': large(1.4, 3, 7), 'line-dasharray': [1.6, 1.8] } },
       { id: 'pistes', type: 'line', source: 'pistes', filter: ouverte, layout: rond, paint: { 'line-color': COULEUR, 'line-width': large(2.4, 5.4, 19) } },
@@ -57,7 +58,7 @@ export class CarteStation {
       { id: 'parcours-sens', type: 'symbol', source: 'parcours', layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'fleche', 'icon-size': 0.34, 'icon-allow-overlap': true } },
       { id: 'noms-sommets', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'sommet'], minzoom: 12.6, layout: { 'text-field': ['concat', ['get', 'nom'], '\n', ['get', 'alt'], ' m'], 'text-font': NORMAL, 'text-size': 12, 'text-max-width': 9, 'symbol-sort-key': 3 }, paint: { 'text-color': '#454e68', 'text-halo-color': '#f7f7fb', 'text-halo-width': 1.6 } },
       { id: 'noms-remontees', type: 'symbol', source: 'remontees', minzoom: 13, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 13, 'text-offset': [0, -0.9] }, paint: { 'text-color': '#161c2d', 'text-halo-color': '#ffffff', 'text-halo-width': 2, 'text-opacity': ['case', fermee, 0.55, 1] } },
-      { id: 'noms-pistes', type: 'symbol', source: 'pistes', minzoom: 12.4, filter: ['!', ['has', 'variante']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'nom'], 'text-font': GRAS, 'text-size': ['interpolate', ['linear'], ['zoom'], 12.4, 14, 16, 22], 'text-offset': [0, -1], 'text-max-angle': 50 }, paint: { 'text-color': COULEUR, 'text-halo-color': '#ffffff', 'text-halo-width': 2.4, 'text-opacity': ['case', fermee, 0.6, 1] } },
+      { id: 'noms-pistes', type: 'symbol', source: 'pistes', minzoom: 12.4, filter: ['all', ['!', ['has', 'variante']], ['has', 'id']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'nom'], 'text-font': GRAS, 'text-size': ['interpolate', ['linear'], ['zoom'], 12.4, 14, 16, 22], 'text-offset': [0, -1], 'text-max-angle': 50 }, paint: { 'text-color': COULEUR, 'text-halo-color': '#ffffff', 'text-halo-width': 2.4, 'text-opacity': ['case', fermee, 0.6, 1] } },
       { id: 'parkings', type: 'symbol', source: 'points', filter: ['==', ['get', 'k'], 'parking'], minzoom: 13, layout: { 'icon-image': 'parking', 'icon-size': 0.5, 'text-field': ['get', 'nom'], 'text-font': NORMAL, 'text-size': 12, 'text-offset': [0, 1.4], 'text-optional': true }, paint: { 'text-color': '#161c2d', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } },
     ];
   }
@@ -81,8 +82,8 @@ export class CarteStation {
 
   /** (Re)dessine pistes et remontées selon le bulletin. */
   dessiner(etatDe, garder = () => true) {
-    const f = this.station.pistes.filter(garder).flatMap(p => { const q = { id: p.id, nom: p.nom, couleur: p.couleur, etat: etatDe(p.id) }; return [trait(p.trace, q), ...p.variantes.map(v => trait(v, { ...q, variante: true }))]; });
-    f.push(...this.station.liaisons.map(l => trait(l.trace, { nom: '', couleur: l.couleur, etat: 'ouvert', variante: true })));
+    const f = this.station.pistes.flatMap(p => { const q = garder(p) ? { id: p.id, nom: p.nom, couleur: p.couleur, etat: etatDe(p.id) } : { etat: 'ecartee' }; return [trait(p.trace, q), ...p.variantes.map(v => trait(v, { ...q, variante: true }))]; });
+    f.push(...this.station.liaisons.map(l => trait(l.trace, { nom: '', couleur: l.couleur, etat: this.station.pistes.every(garder) ? 'ouvert' : 'ecartee', variante: true })));
     this.map.getSource('pistes').setData(collection(f));
     this.map.getSource('remontees').setData(collection(this.station.remontees.map(r => trait(r.trace, { id: r.id, nom: r.nom, etat: etatDe(r.id) }))));
   }

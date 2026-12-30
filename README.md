@@ -9,6 +9,7 @@ Carte des pistes de ski pour téléphone, utilisable sans réseau. Première sta
 - Position GPS : piste en cours, altitude, étape du parcours
 - Amis sur la carte, par lien de groupe, sans compte
 - Hauteur de neige, risque d'avalanche, météo
+- Filtre des pistes sur la carte : nom, couleur, ouvertes, damées, pente, longueur
 - Favoris et pistes faites, gardés sur le téléphone
 
 ## Lancer

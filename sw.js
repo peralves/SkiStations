@@ -1,5 +1,5 @@
 // Garde toute l'appli sur le téléphone. VERSION est l'empreinte des fichiers : `npm run version` la met à jour.
-const VERSION = '22154ab40515';
+const VERSION = '1fd6d1de8723';
 const FICHIERS = ["./","css/app.css","data/isola-2000-fond.json","data/isola-2000-relief.bin","data/isola-2000.json","fonts/instrument-sans.woff2","fonts/jost.woff2","icons/icone-192.png","icons/icone-512.png","icons/icone.svg","js/amis.js","js/app.js","js/bulletin.js","js/carte.js","js/geo.js","js/gpx.js","js/itineraire.js","js/meteo.js","js/profil.js","js/qr.js","js/relief.js","js/stock.js","manifest.webmanifest","vendor/jsqr.js","vendor/maplibre-gl-worker.mjs","vendor/maplibre-gl.css","vendor/maplibre-gl.mjs","vendor/qrcode.mjs"];
 const CACHE = 'skistations-' + VERSION;
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
