@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { nouvelleCle, creerLien, lireLien, creerCoffre, paquet, decouper, lireMessage } from '../js/amis.js';
+import { nouvelleCle, creerLien, lireLien, creerCoffre, paquet, decouper, lireMessage, lireBilan } from '../js/amis.js';
 test('clé et nom voyagent dans le lien', () => {
   const c = nouvelleCle(), l = creerLien('https://x.fr/SkiStations/', c, 'Les Écureuils & co');
   assert.deepEqual(lireLien('Viens : ' + l), { cle: c, titre: 'Les Écureuils & co' });
@@ -24,4 +24,8 @@ test('les messages anormaux sont écartés', () => {
 test('heure de présence et heure de position sont distinctes', () => {
   const n = Date.now(); const a = lireMessage({ i: 'a', t: n - 60000, e: n, p: [7.1, 44.1] }, 'moi', n); assert.equal(a.vu, n); assert.equal(a.t, n - 60000);
   assert.equal(lireMessage({ i: 'a', t: n }, 'moi', n).vu, n); assert.equal(lireMessage({ i: 'a', t: n, e: n + 1e9 }, 'moi', n).vu, n);
+});
+test('les bilans reçus sont nettoyés', () => {
+  assert.equal(lireBilan(null), null); assert.equal(lireBilan({ jours: 3 }), null);
+  assert.deepEqual(lireBilan({ jours: { '2026-12-31': { p: { 'p-vallon': [1, 'x', 2], '<b>': [1] }, d: 'x', z: 5 }, hier: { p: {} } } }), { jours: { '2026-12-31': { p: { 'p-vallon': [1, 2] }, d: 0, z: 5 } } });
 });

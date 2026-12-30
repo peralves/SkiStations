@@ -1,4 +1,4 @@
-import { CarteStation } from './carte.js';
+import { CarteStation, TEINTES } from './carte.js';
 import { preparerRelief } from './relief.js';
 import { construireGraphe, itineraire, boucle, NIVEAUX } from './itineraire.js';
 import { chargerBulletin, cle } from './bulletin.js';
@@ -7,6 +7,9 @@ import { plusProche, distance } from './geo.js';
 import { profil, legende } from './profil.js';
 import { iconeRemontee } from './icones.js';
 import { telecharger } from './gpx.js';
+import { preparerAnalyse, analyser, resumer as totaux, enCommun } from './analyse.js';
+import * as journal from './journal.js';
+import { courbeJour, barresJours } from './stats.js';
 import { entrerPoche, pochePossible } from './poche.js';
 import { lire, ecrire } from './stock.js';
 import { nouvelleCle, creerLien, lireLien, nettoyerNom, rejoindreGroupe } from './amis.js';
@@ -85,10 +88,10 @@ function aller(v) {
   if (v !== 'carte') { choix = null; carte.choisir(null); }
   $('b-filtre').setAttribute('aria-pressed', v === 'filtre');
   cran(v === 'carte' ? (choix ? 'bas' : 'ferme') : v === 'filtre' ? 'bas' : v === 'parcours' && plan.resultat ? 'bas' : 'haut');
-  contenu.scrollTop = 0; afficher();
+  contenu.scrollTop = 0; afficher(); if (v === 'stats') chargerStats();
 }
 function afficher() {
-  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige, amis: vueAmis, filtre: vueFiltre }[vue]();
+  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige, amis: vueAmis, stats: vueStats, filtre: vueFiltre }[vue]();
 }
 function dire(t) { const m = $('message'); m.textContent = t; m.classList.add('vu'); clearTimeout(dire.t); dire.t = setTimeout(() => m.classList.remove('vu'), 3500); }
 
@@ -229,7 +232,7 @@ function vueNeige() {
 function localiser() {
   if (!navigator.geolocation) return dire('Ce navigateur ne donne pas la position.');
   if (veille != null && !centrer) { centrer = true; if (position) carte.map.easeTo({ center: position.pos, zoom: Math.max(15, carte.map.getZoom()), offset: [0, -hauteur() / 2] }); return boutonPosition(); }
-  if (veille != null && partage()) { centrer = false; dire('Carte libre. Vos amis voient toujours votre position.'); return boutonPosition(); }   // le partage s'arrête seulement depuis l'onglet Amis
+  if (veille != null && (partage() || suiviActif)) { centrer = false; dire(partage() ? 'Carte libre. Vos amis voient toujours votre position.' : 'Carte libre. Le suivi de vos descentes continue.'); return boutonPosition(); }   // le partage et le suivi s'arrêtent seulement depuis leur onglet
   if (veille != null) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; position = null; repereMoi?.remove(); repereMoi = null; $('suivi').hidden = true; return boutonPosition(); }
   centrer = true; dire('Recherche de votre position…'); ecouter();
 }
@@ -244,6 +247,7 @@ function boutonPosition() { const b = $('b-position'); b.setAttribute('aria-pres
 function recevoir({ coords: c }) {
   const pos = [c.longitude, c.latitude], [o, s, e, n] = station.emprise, dedans = pos[0] > o && pos[0] < e && pos[1] > s && pos[1] < n, premier = !position;
   position = { pos, precision: c.accuracy, t: Date.now(), dedans }; annoncer();
+  if (dedans && enregistrer && c.accuracy <= 45) journal.noter([Date.now(), +pos[0].toFixed(6), +pos[1].toFixed(6), Number.isFinite(c.speed) ? +c.speed.toFixed(2) : null, Math.round(c.accuracy)]);
   $('suivi').hidden = false;
   if (!dedans) { centrer = false; boutonPosition(); repereMoi?.remove(); repereMoi = null; $('suivi').innerHTML = `<b>Hors du domaine</b>La position s’affichera à ${station.nom}`; return; }
   repereMoi ??= carte.repere('moi').setLngLat(pos).addTo(carte.map);
@@ -287,7 +291,12 @@ const fraicheur = a => a.pause || Date.now() - a.vu > 30e3 ? ilya(a.t) : 'En lig
 async function ouvrirGroupe() {
   liaison = await rejoindreGroupe({
     cle: groupe.cle, moi: MOI, nom: groupe.nom,
-    surLien(ok) { enLigne = ok; if (vue === 'amis' && !choix && !invitation) garder(); },
+    surBilan(b) {                                                                // les 7 derniers jours sont remplacés, une liste vide efface tout
+      const lim = decaler(journal.jourDe(), -7), vieux = Object.entries(bilans[b.id]?.jours ?? {}).filter(([j]) => j <= lim);
+      if (Object.keys(b.jours).length) bilans[b.id] = { nom: b.nom, jours: { ...Object.fromEntries(vieux), ...b.jours } }; else delete bilans[b.id];
+      ecrire('bilans', bilans); if (vue === 'stats' && !choix) garder(); },
+    surArrivee() { envoyerBilan(true); },
+    surLien(ok) { enLigne = ok; if (ok) envoyerBilan(true); if (vue === 'amis' && !choix && !invitation) garder(); },
     surAmi(a) {
       const connu = amis.get(a.id);
       if (a.parti) { connu?.repere?.remove(); amis.delete(a.id); }
@@ -359,6 +368,91 @@ function vueAmis() {
     <button class="action large" style="margin-top:14px" type="button" data-f="quitter">Quitter le groupe</button>${note}`;
 }
 
+/* ---------- stats ---------- */
+let enregistrer = lire('enregistrer', true), suiviActif = lire('suivi', '') === journal.jourDe(), prep = null, traceVue = '';
+const bilans = lire('bilans', {}), cacheJours = new Map(), stats = { mode: 'jour', du: journal.jourDe(), au: journal.jourDe(), donnees: null, connus: [] };
+const kmh = v => nb(Math.round(v * 3.6)), decaler = (j, n) => { const d = new Date(j + 'T12:00'); d.setDate(d.getDate() + n); return journal.jourDe(d.getTime()); };
+const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+async function analyserJour(j) {
+  const trace = await journal.lireJour(j), c = cacheJours.get(j);
+  if (c && c.n === trace.length) return c;
+  prep ??= preparerAnalyse(station);
+  const o = { jour: j, n: trace.length, trace, passages: analyser(prep, trace, altitude) }; cacheJours.set(j, o); return o;
+}
+async function chargerStats() {
+  const demande = chargerStats.n = (chargerStats.n ?? 0) + 1;
+  try {
+    stats.connus = await journal.jours();
+    const l = []; for (const j of stats.connus.filter(j => j >= stats.du && j <= stats.au)) l.push(await analyserJour(j));
+    if (demande !== chargerStats.n) return;
+    stats.donnees = { jours: l, total: totaux(l.flatMap(x => x.passages)) };
+  } catch { stats.donnees = { jours: [], total: totaux([]), erreur: true }; }
+  if (vue === 'stats' && !choix) garder();
+}
+/** Coche les pistes reconnues aujourd'hui et tient les amis au courant. */
+async function suivreJournee() {
+  try {
+    const { passages } = await analyserJour(journal.jourDe()), vu = lire('cochees', 0), neufs = passages.filter(p => p.genre === 'piste' && p.compte && p.debut > vu && Date.now() - p.fin > 30e3);
+    if (neufs.length) { neufs.forEach(p => faites.add(p.id)); ecrire('faites', [...faites]); ecrire('cochees', Math.max(...neufs.map(p => p.debut))); redessiner(); }
+  } catch { /* stockage refusé */ }
+  envoyerBilan();
+}
+async function envoyerBilan(force = false) {
+  if (!liaison || !groupe?.bilan) return;
+  const auj = journal.jourDe(), jours = {};
+  try { for (const j of (await journal.jours()).filter(j => j > decaler(auj, -7))) { const t = totaux((await analyserJour(j)).passages); if (t.pistes.length) jours[j] = { p: Object.fromEntries(t.pistes.map(p => [p.id, p.passages.map(x => Math.round(x.debut / 1000))])), d: t.distance, z: t.denivele }; } } catch { return; }
+  const k = JSON.stringify(jours); if ((!force && k === envoyerBilan.k) || (force && Date.now() - (envoyerBilan.t ?? 0) < 2000)) return;
+  envoyerBilan.k = k; envoyerBilan.t = Date.now(); liaison?.comparer(jours);
+}
+function demarrerSuivi() {
+  enregistrer = true; suiviActif = true; ecrire('enregistrer', true); ecrire('suivi', journal.jourDe());
+  navigator.storage?.persist?.().catch(() => { }); ecouter(); boutonPosition();
+}
+function arreterSuivi() {
+  suiviActif = enregistrer = false; ecrire('suivi', ''); ecrire('enregistrer', false); journal.vider().catch(() => { }).finally(suivreJournee);
+  if (!partage() && veille != null) { navigator.geolocation.clearWatch(veille); veille = null; centrer = false; position = null; repereMoi?.remove(); repereMoi = null; $('suivi').hidden = true; boutonPosition(); }
+}
+const morceaux = t => { const r = []; let a = null; for (const p of t) { if (p[4] > 45) continue; if (!a || p[0] - a > 150e3) r.push([]); r.at(-1).push([p[1], p[2], Math.round(altitude(p[1], p[2]))]); a = p[0]; } return r; };
+
+function vueStats() {
+  const S = stats, D = S.donnees, T = D?.total, auj = journal.jourDe(), enCours = enregistrer && veille != null;
+  const plusieurs = S.du !== S.au, nomPiste = id => objets.get(id)?.nom ?? id;
+  const choixDates = S.mode === 'jour'
+    ? `<div class="dates jour"><button class="rondelle" type="button" data-f="veille" aria-label="Jour précédent"><svg viewBox="0 0 24 24"><path d="M14.500 6l-6 6 6 6"/></svg></button><input type="date" id="stats-jour" aria-label="Jour" max="${auj}" value="${S.du}"><button class="rondelle" type="button" data-f="lendemain" aria-label="Jour suivant" ${S.du >= auj ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9.500 6l6 6-6 6"/></svg></button></div>`
+    : `<div class="dates"><label>Du<input type="date" id="stats-du" max="${auj}" value="${S.du}"></label><label>Au<input type="date" id="stats-au" max="${auj}" value="${S.au}"></label></div>`;
+  const carteSuivi = `<div class="suivi ${enCours ? 'actif' : ''}"><p><b>${enCours ? 'Suivi en cours' : 'Suivi arrêté'}</b><br>${enCours ? (position ? position.dedans ? 'Vos descentes s’enregistrent sur ce téléphone.' : 'Vous êtes hors de la station : rien n’est enregistré.' : 'Recherche de votre position…') : 'Démarrez-le avant de skier pour reconnaître vos pistes et mesurer vos vitesses.'}</p>
+    <div class="actions">${enCours ? '<button class="action principale" type="button" data-f="pochesuivi">Mettre en poche</button><button class="action" type="button" data-f="arretersuivi">Arrêter</button>' : '<button class="action principale large" type="button" data-f="demarrersuivi">Démarrer le suivi</button>'}</div></div>`;
+  const grand = (t, v, u) => `<div><dt>${t}</dt><dd>${v}${u ? `<small>\u00a0${u}</small>` : ''}</dd></div>`;
+  let corps;
+  if (!D) corps = '<p class="vide">Lecture de vos journées…</p>';
+  else if (D.erreur) corps = '<p class="vide">Ce navigateur refuse d’enregistrer des données. Quittez la navigation privée pour utiliser le suivi.</p>';
+  else if (!T.descentes && !T.remontees) corps = `<p class="vide">Aucune descente ${plusieurs ? 'sur cette période' : S.du === auj ? 'aujourd’hui' : 'ce jour-là'}.${S.connus.length && !S.connus.some(j => j >= S.du && j <= S.au) ? `<br><button class="lien" type="button" data-f="statsjour" data-j="${S.connus.at(-1)}">Voir votre dernière journée</button>` : ''}</p>`;
+  else {
+    const J = D.jours, trace = J[0], total = J.reduce((a, j) => { for (let i = 1; i < j.trace.length; i++) { const d = j.trace[i][0] - j.trace[i - 1][0]; if (d < 150e3) a += d / 1000; } return a; }, 0), pause = Math.max(0, total - T.tempsSki - T.tempsRemontee);
+    const P = D.jours.flatMap(j => j.passages).filter(p => p.genre === 'piste' && p.compte), rapide = P.reduce((m, p) => !m || p.vmax > m.vmax ? p : m, null), longue = P.reduce((m, p) => !m || p.d > m.d ? p : m, null);
+    const parts = NIVEAUX.map(c => [c, T.pistes.filter(p => objets.get(p.id)?.couleur === c).reduce((a, p) => a + p.fois, 0)]).filter(x => x[1]);
+    corps = `<dl class="grands">${grand('Descentes', T.descentes)}${grand('Dénivelé descendu', nb(T.denivele), 'm')}${grand('Distance à ski', nb(Math.round(T.distance / 100) / 10), 'km')}${grand('Remontées', T.remontees)}${grand('Vitesse moyenne', kmh(T.vmoy), 'km/h')}${grand('Vitesse max', kmh(T.vmax), 'km/h')}</dl>
+    ${!plusieurs && trace ? `<section class="bloc"><h3>Votre journée</h3>${courbeJour(trace.trace, trace.passages, altitude, id => TEINTES[objets.get(id)?.couleur] ?? '#596277')}</section>` : J.length > 1 ? `<section class="bloc"><h3>Dénivelé par jour</h3>${barresJours(J.map(j => ({ jour: j.jour, denivele: totaux(j.passages).denivele })))}</section>` : ''}
+    <section class="bloc"><h3>Temps</h3><div class="tempsbarre"><i style="flex:${T.tempsSki};background:var(--encre)"></i><i style="flex:${T.tempsRemontee};background:#8f98bd"></i><i style="flex:${pause};background:var(--filet)"></i></div><div class="legende"><span><i style="background:var(--encre)"></i>À ski ${duree(T.tempsSki)}</span><span><i style="background:#8f98bd"></i>En remontée ${duree(T.tempsRemontee)}</span>${pause > 60 ? `<span><i style="background:#c3cad8"></i>Attente et pauses ${duree(pause)}</span>` : ''}</div></section>
+    <section class="bloc"><h3>Pistes, ${T.pistes.length} sur ${station.pistes.length}</h3><div class="legende" style="margin:0 0 8px">${parts.map(([c, n]) => `<span class="${c}"><i style="background:var(--c)"></i>${n} ${c}${n > 1 ? 's' : ''}</span>`).join('')}</div>
+      ${T.pistes.map(p => `<details class="passages ${objets.get(p.id)?.couleur ?? ''}" data-id="${p.id}"><summary><i class="jalon"></i><span><b>${nomPiste(p.id)}</b><span class="sous">Moyenne ${kmh(p.vmoy)} km/h, max ${kmh(p.vmax)} km/h</span></span><span class="fois" aria-label="${p.fois} fois">×\u202f${p.fois}</span></summary><ol>${p.passages.map(x => `<li><span>${plusieurs ? new Date(x.debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' : ''}${heure(x.debut)}, ${duree((x.fin - x.debut) / 1000)}</span><span>moy. ${kmh(x.vmoy)}, max ${kmh(x.vmax)} km/h</span></li>`).join('')}</ol></details>`).join('')}</section>
+    ${rapide ? `<section class="bloc"><h3>À retenir</h3><ul><li class="sous">Pointe à <b>${kmh(rapide.vmax)} km/h</b> sur ${nomPiste(rapide.id)}, à ${heure(rapide.debut)}</li><li class="sous">Plus longue descente : <b>${km(longue.d)}</b> sur ${nomPiste(longue.id)}</li><li class="sous">Piste préférée : <b>${nomPiste(T.pistes[0].id)}</b>, ${T.pistes[0].fois} fois</li></ul></section>` : ''}
+    ${T.engins.length ? `<section class="bloc"><h3>Remontées</h3><ul>${T.engins.map(e => `<li class="rang"><button type="button" data-f="voir" data-id="${e.id}">${marque(objets.get(e.id))}<span><b>${nomPiste(e.id)}</b><span class="sous">${objets.get(e.id).type}</span></span></button><span class="fois">×\u202f${e.fois}</span></li>`).join('')}</ul></section>` : ''}`;
+  }
+  return `<h2 class="titre" style="margin-bottom:14px">Statistiques</h2>${segments('statsmode', [['jour', 'Un jour'], ['periode', 'Entre deux dates']], S.mode)}${choixDates}${S.au >= auj ? carteSuivi : ''}${corps}${statsAmis()}
+    ${D?.jours.some(j => j.n) ? `<div class="actions"><button class="action" type="button" data-f="voirtrace">${traceVue === S.du + S.au ? 'Masquer ma trace' : 'Voir ma trace'}</button><button class="action" type="button" data-f="gpxtrace">Fichier GPX</button><button class="action large" type="button" data-f="supprimerstats">Supprimer ${plusieurs ? 'ces journées' : 'cette journée'}</button></div>` : ''}
+    <p class="note">Une piste compte quand vous en avez descendu au moins la moitié, ou 600 m. La moyenne ne compte pas les arrêts. Les vitesses viennent du GPS et peuvent varier de quelques km/h. Le suivi demande l’appli ouverte ou en mode poche. Vos traces restent sur ce téléphone.</p>`;
+}
+function statsAmis() {
+  const S = stats, dansPeriode = j => Object.entries(j ?? {}).filter(([d]) => d >= S.du && d <= S.au);
+  if (!groupe) return '<section class="bloc"><h3>Avec vos amis</h3><p class="sous">Rejoignez un groupe dans l’onglet Amis pour voir vos pistes en commun.</p></section>';
+  if (!groupe.bilan) return '<section class="bloc"><h3>Avec vos amis</h3><p class="sous" style="margin-bottom:12px">Chaque ami qui accepte envoie au groupe la liste de ses pistes des 7 derniers jours avec les heures, sa distance et son dénivelé. Ni la trace ni les vitesses ne sont envoyées.</p><button class="action large" type="button" data-f="comparer">Comparer avec mes amis</button></section>';
+  const moi = {}; for (const j of S.donnees?.jours ?? []) for (const p of j.passages) if (p.genre === 'piste' && p.compte) (moi[p.id] ??= []).push(Math.round(p.debut / 1000));
+  const l = Object.entries(bilans).filter(([id]) => id !== MOI).map(([id, b]) => { const lui = {}; let d = 0, z = 0, n = 0; for (const [, v] of dansPeriode(b.jours)) { d += v.d; z += v.z; for (const [p, h] of Object.entries(v.p)) { (lui[p] ??= []).push(...h); n += h.length; } } return { id, nom: b.nom, d, z, n, commun: enCommun(moi, lui) }; }).filter(x => x.n).sort((a, b) => b.commun.length - a.commun.length);
+  return `<section class="bloc"><h3>Avec vos amis</h3>${l.map(a => { const e = a.commun.reduce((s, c) => s + c.ensemble, 0); return `<details class="passages" data-id="${html(a.id)}"><summary><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${a.n} descente${a.n > 1 ? 's' : ''}, ${nb(Math.round(a.z), ' m')} de dénivelé${e ? `, ${e} ensemble` : ''}</span></span><span class="fois" aria-label="${a.commun.length} pistes en commun">${a.commun.length}</span></summary><ol>${a.commun.map(c => `<li><span>${html(objets.get(c.id)?.nom ?? c.id)}</span><span>vous ×${c.moi}, ${html(a.nom)} ×${c.lui}${c.ensemble ? `, ensemble ×${c.ensemble}` : ''}</span></li>`).join('') || '<li>Aucune piste en commun pour l’instant</li>'}</ol></details>`; }).join('') || '<p class="sous">Rien à comparer sur ces dates. Vos amis doivent aussi toucher « Comparer avec mes amis ».</p>'}${l.length ? '<p class="sous" style="margin-top:10px">Le nombre à droite compte vos pistes en commun. « Ensemble » : départs à moins de 3 minutes.</p>' : ''}<button class="action large" style="margin-top:12px" type="button" data-f="comparer">Ne plus envoyer ma liste</button></section>`;
+}
+
 /* ---------- commandes ---------- */
 const basculer = (s, k, nom) => { s.has(k) ? s.delete(k) : s.add(k); ecrire(nom, [...s]); };
 const actions = {
@@ -390,6 +484,22 @@ const actions = {
     }
   },
   async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite dans le groupe « ${titreGroupe()} » sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
+  statsmode(b) { stats.mode = b.dataset.v; if (stats.mode === 'jour') stats.du = stats.au; else stats.du = decaler(stats.au, -6); stats.donnees = null; garder(); chargerStats(); },
+  veille() { stats.du = stats.au = decaler(stats.du, -1); stats.donnees = null; garder(); chargerStats(); }, lendemain() { stats.du = stats.au = decaler(stats.du, 1); stats.donnees = null; garder(); chargerStats(); },
+  statsjour(b) { stats.mode = 'jour'; stats.du = stats.au = b.dataset.j; stats.donnees = null; garder(); contenu.scrollTop = 0; chargerStats(); },
+  demarrersuivi() { demarrerSuivi(); garder(); }, arretersuivi() { arreterSuivi(); garder(); setTimeout(chargerStats, 400); dire('Suivi arrêté, journée enregistrée'); },
+  async pochesuivi() {
+    if (!pochePossible()) return dire('Ce navigateur ne sait pas garder l’écran allumé. Ouvrez la page dans Chrome, ou dans Safari sur iPhone.');
+    try { await entrerPoche(() => veille == null ? 'GPS refusé : autorisez la position dans le navigateur' : !position ? 'Recherche de votre position…' : !position.dedans ? 'Hors du domaine : rien n’est enregistré' : `Suivi en cours, position d’il y a ${Math.max(0, Math.round((Date.now() - position.t) / 1000))} s`, () => { if (vue === 'stats') chargerStats(); }); }
+    catch { dire('L’écran ne peut pas rester allumé. Désactivez l’économie d’énergie, puis réessayez.'); }
+  },
+  comparer() { groupe.bilan = !groupe.bilan; ecrire('groupe', groupe); if (groupe.bilan) envoyerBilan(true); else { liaison?.comparer({}); envoyerBilan.k = null; } garder(); },
+  voirtrace() { const k = stats.du + stats.au; if (traceVue === k) { traceVue = ''; carte.montrerTrace(null); return garder(); } const m = stats.donnees.jours.flatMap(j => morceaux(j.trace)).filter(x => x.length > 1); if (!m.length) return dire('Trace trop courte'); traceVue = k; carte.montrerTrace(m); aller('carte'); carte.cadrer(m, 0); },
+  gpxtrace() { telecharger(`${station.nom} - ${stats.du}${stats.du !== stats.au ? ' au ' + stats.au : ''}`, stats.donnees.jours.flatMap(j => morceaux(j.trace)).flat()); dire('Fichier GPX enregistré'); },
+  async supprimerstats() {
+    const l = stats.donnees.jours.map(j => j.jour); if (!confirm(l.length > 1 ? `Supprimer définitivement ${l.length} journées ?` : 'Supprimer définitivement cette journée ?')) return;
+    await journal.supprimer(l); l.forEach(j => cacheJours.delete(j)); traceVue = ''; carte.montrerTrace(null); await chargerStats(); envoyerBilan(true); dire('Supprimé');
+  },
   async poche() {
     if (!pochePossible()) return dire('Ce navigateur ne sait pas garder l’écran allumé. Ouvrez la page dans Chrome, ou dans Safari sur iPhone.');
     if (!partage()) reglerPartage(true); else if (veille == null) ecouter();
@@ -401,7 +511,7 @@ const actions = {
   retrouver(b) { plan.mode = 'aller'; plan.vers = 'ami:' + b.dataset.id; if (position?.dedans) plan.de = 'moi'; aller('parcours'); calculer(); },
   poser() { poserToit = true; aller('carte'); dire('Touchez la carte à l’endroit de votre hébergement.'); },
 };
-function garder() { const y = contenu.scrollTop, x = [...contenu.querySelectorAll('.defile')].map(d => d.scrollLeft); afficher(); contenu.scrollTop = y; contenu.querySelectorAll('.defile').forEach((d, i) => { d.scrollLeft = x[i] ?? 0; }); }
+function garder() { const ouverts = new Set([...contenu.querySelectorAll('details[open]')].map(d => d.dataset.id)); const y = contenu.scrollTop, x = [...contenu.querySelectorAll('.defile')].map(d => d.scrollLeft); afficher(); contenu.scrollTop = y; contenu.querySelectorAll('.defile').forEach((d, i) => { d.scrollLeft = x[i] ?? 0; }); contenu.querySelectorAll('details').forEach(d => { if (ouverts.has(d.dataset.id)) d.open = true; }); }
 contenu.onclick = e => { const b = e.target.closest('[data-f]'); if (b) actions[b.dataset.f]?.(b); };
 contenu.addEventListener('focusin', e => {
   if (e.target.id === 'recherche' && vue === 'filtre') { cran('haut'); setTimeout(() => { const b = contenu.querySelector('.barre-liste'); if (b) contenu.scrollTop += b.getBoundingClientRect().top - contenu.getBoundingClientRect().top; }, 360); }
@@ -413,6 +523,12 @@ contenu.oninput = e => {
   }
   if (e.target.id === 'recherche') { if (filtre.genre === 'pistes') { filtre.texte = e.target.value; filtrer(false); } else { filtre.texteRemontees = e.target.value; $('liste').innerHTML = lignesListe(); compter(); } } };
 contenu.onchange = async e => { const { id, value } = e.target;
+  if (id.startsWith('stats-')) {
+    if (!value) return garder();
+    const auj = journal.jourDe(), v = value > auj ? auj : value;
+    if (id === 'stats-jour') stats.du = stats.au = v; else if (id === 'stats-du') { stats.du = v; if (stats.au < v) stats.au = v; } else { stats.au = v; if (stats.du > v) stats.du = v; }
+    stats.donnees = null; garder(); return chargerStats();
+  }
   if (id === 'photo-qr') { const f = e.target.files[0]; if (!f) return; const c = lireLien(await lirePhoto(f).catch(() => null)); if (!c) return dire('Aucune invitation trouvée sur cette photo. Reprenez-la de plus près.'); scanEchec = ''; invitation = c; return aller('amis'); }
   if (id === 'tri') { filtre.tri = value; $('liste').innerHTML = lignesListe(); } if (id === 'de' || id === 'vers') { plan[id] = value; if (value === 'moi' && !position && veille == null) localiser(); } };
 for (const [bouton, bloc, nom] of [['b-reduire-menu', 'onglets', 'le menu'], ['b-reduire-outils', 'outils', 'les outils']]) {
@@ -453,6 +569,10 @@ async function demarrer() {
   const inviter = () => { const c = lireLien(location.hash); if (!c) return; history.replaceState(null, '', location.pathname + location.search); if (c.cle === groupe?.cle) return aller('amis'); invitation = c; choix = null; carte.choisir(null); aller('amis'); };
   if (groupe && Date.now() - groupe.depuis > JOURS) { groupe = null; ecrire('groupe', null); }
   if (groupe) ouvrirGroupe();
+  if (suiviActif) ecouter();
+  setInterval(() => { if (veille != null && enregistrer) { suivreJournee(); if (vue === 'stats' && !choix && !appui && stats.au === journal.jourDe() && !contenu.contains(document.activeElement?.matches('input') ? document.activeElement : null)) chargerStats(); } }, 30e3);
+  addEventListener('pagehide', () => journal.vider().catch(() => { }));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) journal.vider().catch(() => { }); });
   inviter(); addEventListener('hashchange', inviter);
   setInterval(() => { if (!groupe) return; relancer(); annoncer(); }, 1000);
   setInterval(() => { if (groupe) { dessinerAmis(); listerAmis(); } }, 15e3);

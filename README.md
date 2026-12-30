@@ -8,6 +8,7 @@ Carte des pistes de ski pour téléphone, utilisable sans réseau. Première sta
 - Boucle composée automatiquement selon le temps disponible
 - Position GPS : piste en cours, altitude, étape du parcours
 - Amis sur la carte, par lien de groupe, sans compte
+- Statistiques par jour ou entre deux dates : pistes reconnues, vitesses, dénivelé, pistes en commun avec les amis
 - Hauteur de neige, risque d'avalanche, météo
 - Filtre des pistes sur la carte : nom, couleur, ouvertes, damées, pente, longueur
 - Favoris et pistes faites, gardés sur le téléphone
@@ -34,6 +35,9 @@ Le GPS et l'installation demandent une adresse `https` (ou `localhost`). Avec Gi
 | `js/carte.js` | carte MapLibre : style et couches |
 | `js/relief.js` | tuiles d'altitude fabriquées sur place |
 | `js/itineraire.js` | graphe du domaine, itinéraires et boucles |
+| `js/journal.js` | trace GPS de chaque jour, dans IndexedDB |
+| `js/analyse.js` | reconnaissance des pistes et remontées dans une trace |
+| `js/stats.js` | graphiques |
 | `js/amis.js` | positions entre amis : chiffrement et relais MQTT |
 | `js/poche.js` | mode poche : écran noir gardé actif pour que le GPS continue |
 | `js/qr.js` | QR code d'invitation : affichage et lecture |

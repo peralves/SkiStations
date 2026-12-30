@@ -24,7 +24,7 @@ export class CarteStation {
       maxBounds: [[o - 0.05, s - 0.07], [e + 0.05, n + 0.05]], minZoom: 10.5, maxZoom: 18, maxPitch: 75, attributionControl: false, clickTolerance: 6,
       style: {
         version: 8,
-        sources: { fond: { type: 'geojson', data: fond }, hors: { type: 'geojson', data: this.hors() }, ombre: src(), terrain: src(), pistes: { type: 'geojson', data: VIDE }, remontees: { type: 'geojson', data: VIDE }, points: { type: 'geojson', data: this.points() }, gares: { type: 'geojson', data: VIDE }, choix: { type: 'geojson', data: VIDE }, parcours: { type: 'geojson', data: VIDE } },
+        sources: { fond: { type: 'geojson', data: fond }, hors: { type: 'geojson', data: this.hors() }, ombre: src(), terrain: src(), pistes: { type: 'geojson', data: VIDE }, remontees: { type: 'geojson', data: VIDE }, points: { type: 'geojson', data: this.points() }, gares: { type: 'geojson', data: VIDE }, trace: { type: 'geojson', data: VIDE }, choix: { type: 'geojson', data: VIDE }, parcours: { type: 'geojson', data: VIDE } },
         sky: { 'sky-color': '#6f86c4', 'horizon-color': '#f6dccf', 'fog-color': '#eceaf2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 },
         layers: this.couches(),
       },
@@ -53,6 +53,8 @@ export class CarteStation {
       { id: 'sens', type: 'symbol', source: 'pistes', filter: ouverte, minzoom: 13.7, layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'fleche', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13.7, 0.2, 17, 0.42], 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' } },
       { id: 'remontees', type: 'line', source: 'remontees', paint: { 'line-color': '#161c2d', 'line-width': large(1, 1.7, 3), 'line-opacity': ['case', fermee, 0.3, 1] } },
       { id: 'pylones', type: 'circle', source: 'remontees', minzoom: 12.5, paint: { 'circle-color': '#ffffff', 'circle-stroke-color': '#161c2d', 'circle-radius': large(1.6, 3.2, 6), 'circle-stroke-width': 1.5, 'circle-opacity': ['case', fermee, 0.4, 1], 'circle-stroke-opacity': ['case', fermee, 0.4, 1] } },
+      { id: 'trace-bord', type: 'line', source: 'trace', layout: rond, paint: { 'line-color': '#ffffff', 'line-width': large(3.5, 6, 9) } },
+      { id: 'trace', type: 'line', source: 'trace', layout: rond, paint: { 'line-color': '#6b3fa0', 'line-width': large(1.8, 3.2, 5) } },
       { id: 'parcours-bord', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': '#161c2d', 'line-width': large(7, 12, 26) } },
       { id: 'parcours', type: 'line', source: 'parcours', layout: rond, paint: { 'line-color': ['case', ['get', 'faite'], '#f3b8a3', '#e2572b'], 'line-width': large(4.5, 8, 20) } },
       { id: 'parcours-sens', type: 'symbol', source: 'parcours', layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'fleche', 'icon-size': 0.34, 'icon-allow-overlap': true } },
@@ -84,6 +86,8 @@ export class CarteStation {
     }, 64));
     this.map.addImage('parking', image(x => { x.fillStyle = '#161c2d'; x.beginPath(); x.roundRect(2, 2, 44, 44, 22); x.fill(); x.fillStyle = '#fff'; x.font = '600 32px Jost'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 24, 26); }));
   }
+
+  montrerTrace(morceaux) { this.map.getSource('trace').setData(morceaux ? collection(morceaux.filter(m => m.length > 1).map(m => trait(m, {}))) : VIDE); }
 
   /** (Re)dessine pistes et remontées selon le bulletin. */
   dessiner(etatDe, garder = () => true) {

@@ -80,12 +80,26 @@ export function lireMessage(m, moi, maintenant = Date.now()) {
   return { vu, id: m.i, nom: String(m.n ?? '').trim().slice(0, 14) || 'Sans nom', t: m.t, pos, hors: !!m.h, pause: !!m.s, parti: !!m.q };
 }
 
+const JOUR = /^\d{4}-\d\d-\d\d$/, ID = /^[pr]-[a-z0-9-]{1,40}$/;
+/** Bilan reçu d'un ami, nettoyé : { jours: { date: { p: { idPiste: [secondes de départ] }, d, z } } }, ou null. */
+export function lireBilan(k) {
+  if (!k || typeof k !== 'object' || !k.jours || typeof k.jours !== 'object') return null;
+  const jours = {};
+  for (const [j, v] of Object.entries(k.jours).slice(0, 10)) {
+    if (!JOUR.test(j) || !v || typeof v.p !== 'object' || !v.p) continue;
+    const p = {}; for (const [id, l] of Object.entries(v.p).slice(0, 200)) if (ID.test(id) && Array.isArray(l)) p[id] = l.filter(nombre).slice(0, 60);
+    jours[j] = { p, d: nombre(v.d) ? Math.max(0, v.d) : 0, z: nombre(v.z) ? Math.max(0, v.z) : 0 };
+  }
+  return { jours };
+}
+
 /** Rejoint un groupe. `surAmi(ami)` à chaque message, `surLien(bool)` quand la connexion change. */
-export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien }) {
+export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien, surBilan, surArrivee }) {
   const coffre = await creerCoffre(cle), vus = new Map(); let dernier = null;
   const recu = async o => {
     let m; try { m = await coffre.ouvrir(o); } catch { return; }                  // pas pour nous
-    if (m.b && m.i !== moi && dernier) publier(dernier);                          // quelqu'un arrive : on se montre
+    if (m?.b && m.i !== moi) { if (dernier) publier(dernier); surArrivee?.(); }                          // quelqu'un arrive : on se montre
+    if (m?.k) { const b = lireBilan(m.k); if (b && typeof m.i === 'string' && m.i !== moi && m.i.length <= 24) surBilan?.({ id: m.i, nom: String(m.n ?? '').trim().slice(0, 14) || 'Sans nom', ...b }); return; }
     const a = lireMessage(m, moi); if (!a || (vus.get(a.id) ?? 0) >= a.vu) return; // déjà reçu par l'autre relais
     vus.set(a.id, a.vu); surAmi(a);
   };
@@ -95,6 +109,8 @@ export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien }) {
     connecte: () => relais.some(r => r.pret),
     /** m : { p: [lon, lat], t } dans la station, { h: 1, t } ailleurs, { s: 1, t } en pause. */
     montrer(m) { dernier = m; return publier(m); },
+    /** Liste de ses pistes par jour, pour la comparaison entre amis (sans trace ni vitesse). */
+    comparer(jours) { return publier({ k: { jours } }); },
     async quitter() { await publier({ q: 1, t: Date.now() }).catch(() => { }); setTimeout(() => relais.forEach(r => r.fermer()), 300); },
     reveiller() { for (const r of relais) if (!r.pret && r.ws?.readyState !== 0) { r.essais = 0; r.ouvrir(); } },
   };
