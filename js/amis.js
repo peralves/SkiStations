@@ -94,11 +94,12 @@ export function lireBilan(k) {
 }
 
 /** Rejoint un groupe. `surAmi(ami)` à chaque message, `surLien(bool)` quand la connexion change. */
-export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien, surBilan, surArrivee }) {
+export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien, surBilan, surArrivee, surChat }) {
   const coffre = await creerCoffre(cle), vus = new Map(); let dernier = null;
   const recu = async o => {
     let m; try { m = await coffre.ouvrir(o); } catch { return; }                  // pas pour nous
     if (m?.b && m.i !== moi) { if (dernier) publier(dernier); surArrivee?.(); }                          // quelqu'un arrive : on se montre
+    if (m?.c) { surChat?.(m.c, m.i, m.n); return; }
     if (m?.k) { const b = lireBilan(m.k); if (b && typeof m.i === 'string' && m.i !== moi && m.i.length <= 24) surBilan?.({ id: m.i, nom: String(m.n ?? '').trim().slice(0, 14) || 'Sans nom', ...b }); return; }
     const a = lireMessage(m, moi); if (!a || (vus.get(a.id) ?? 0) >= a.vu) return; // déjà reçu par l'autre relais
     vus.set(a.id, a.vu); surAmi(a);
@@ -109,6 +110,8 @@ export async function rejoindreGroupe({ cle, moi, nom, surAmi, surLien, surBilan
     connecte: () => relais.some(r => r.pret),
     /** m : { p: [lon, lat], t } dans la station, { h: 1, t } ailleurs, { s: 1, t } en pause. */
     montrer(m) { dernier = m; return publier(m); },
+    /** Conversation : voir chat.js. */
+    discuter(c) { return publier({ c }); },
     /** Liste de ses pistes par jour, pour la comparaison entre amis (sans trace ni vitesse). */
     comparer(jours) { return publier({ k: { jours } }); },
     async quitter() { await publier({ q: 1, t: Date.now() }).catch(() => { }); setTimeout(() => relais.forEach(r => r.fermer()), 300); },

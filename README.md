@@ -7,6 +7,7 @@ Carte des pistes de ski pour téléphone, utilisable sans réseau. Première sta
 - Itinéraire vers une piste, une remontée ou un parking, avec niveau maximum et option « sans téléski »
 - Boucle composée automatiquement selon le temps disponible
 - Position GPS : piste en cours, altitude, étape du parcours
+- Chat de groupe chiffré, avec rattrapage des messages manqués
 - Amis sur la carte, par lien de groupe, sans compte
 - Statistiques par jour ou entre deux dates : pistes reconnues, vitesses, dénivelé, pistes en commun avec les amis
 - Hauteur de neige, risque d'avalanche, météo
@@ -38,6 +39,7 @@ Le GPS et l'installation demandent une adresse `https` (ou `localhost`). Avec Gi
 | `js/journal.js` | trace GPS de chaque jour, dans IndexedDB |
 | `js/analyse.js` | reconnaissance des pistes et remontées dans une trace |
 | `js/stats.js` | graphiques |
+| `js/chat.js` | conversation du groupe et synchronisation entre téléphones |
 | `js/amis.js` | positions entre amis : chiffrement et relais MQTT |
 | `js/poche.js` | mode poche : écran noir gardé actif pour que le GPS continue |
 | `js/qr.js` | QR code d'invitation : affichage et lecture |

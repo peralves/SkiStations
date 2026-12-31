@@ -1,6 +1,9 @@
 // Mode poche : une page ne reçoit plus le GPS écran éteint. On garde donc l'écran allumé, mais noir et insensible au toucher.
 let verrou = null, ecran = null, minuteur = 0;
 export const pocheActive = () => !!ecran;
+/** Réveille l'écran noir quelques secondes, par exemple à l'arrivée d'un message. */
+export const reveillerPoche = () => reveil?.();
+let reveil = null;
 export const pochePossible = () => 'wakeLock' in navigator;
 
 async function garderAllume() {
@@ -41,7 +44,7 @@ export async function entrerPoche(etat, sortie) {
   let veille; const montrer = () => { d.classList.add('visible'); maj(); clearTimeout(veille); veille = setTimeout(() => d.classList.remove('visible'), 6000); };
   const visible = () => { if (!document.hidden) garderAllume().catch(() => { }).finally(maj); };
   const sortir = () => {
-    if (!ecran) return; ecran = null; clearInterval(minuteur); clearTimeout(veille); document.removeEventListener('visibilitychange', visible);
+    if (!ecran) return; ecran = reveil = null; clearInterval(minuteur); clearTimeout(veille); document.removeEventListener('visibilitychange', visible);
     verrou?.release().catch(() => { }); verrou = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
     d.close(); d.remove(); sortie();
   };
@@ -54,5 +57,5 @@ export async function entrerPoche(etat, sortie) {
   document.addEventListener('visibilitychange', visible);
   minuteur = setInterval(() => { if (d.classList.contains('visible')) maj(); garderAllume().catch(() => { }); }, 5000);
   d.addEventListener('pointerdown', montrer);
-  montrer();
+  reveil = montrer; montrer();
 }

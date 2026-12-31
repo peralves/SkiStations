@@ -10,7 +10,8 @@ import { telecharger } from './gpx.js';
 import { preparerAnalyse, analyser, resumer as totaux, enCommun } from './analyse.js';
 import * as journal from './journal.js';
 import { courbeJour, barresJours } from './stats.js';
-import { entrerPoche, pochePossible } from './poche.js';
+import { Salon } from './chat.js';
+import { entrerPoche, pochePossible, pocheActive, reveillerPoche } from './poche.js';
 import { lire, ecrire } from './stock.js';
 import { nouvelleCle, creerLien, lireLien, nettoyerNom, rejoindreGroupe } from './amis.js';
 import { dessinerQr, scanner, lirePhoto } from './qr.js';
@@ -89,9 +90,11 @@ function aller(v) {
   $('b-filtre').setAttribute('aria-pressed', v === 'filtre');
   cran(v === 'carte' ? (choix ? 'bas' : 'ferme') : v === 'filtre' ? 'bas' : v === 'parcours' && plan.resultat ? 'bas' : 'haut');
   contenu.scrollTop = 0; afficher(); if (v === 'stats') chargerStats();
+  if (v === 'chat') { lireChat(); basDuFil(); setTimeout(basDuFil, 380); }
 }
 function afficher() {
-  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige, amis: vueAmis, stats: vueStats, filtre: vueFiltre }[vue]();
+  const enChat = vue === 'chat' && !choix && !!groupe && !invitation; document.body.classList.toggle('chat', enChat); $('composeur').hidden = !enChat;
+  contenu.innerHTML = choix ? fiche(choix) : { carte: () => '', pistes: vuePistes, parcours: vueParcours, neige: vueNeige, amis: vueAmis, stats: vueStats, chat: vueChat, filtre: vueFiltre }[vue]();
 }
 function dire(t) { const m = $('message'); m.textContent = t; m.classList.add('vu'); clearTimeout(dire.t); dire.t = setTimeout(() => m.classList.remove('vu'), 3500); }
 
@@ -305,6 +308,7 @@ const enVue = a => a.pos && !a.hors && !a.pause && Date.now() - a.vu < 3 * 3600e
 const fraicheur = a => a.pause || Date.now() - a.vu > 30e3 ? ilya(a.t) : 'En ligne' + (Date.now() - a.t > 60e3 && !a.hors ? `, position d’${ilya(a.t)}` : '');
 
 async function ouvrirGroupe() {
+  ouvrirSalon();
   liaison = await rejoindreGroupe({
     cle: groupe.cle, moi: MOI, nom: groupe.nom,
     surBilan(b) {                                                                // les 7 derniers jours sont remplacés, une liste vide efface tout
@@ -312,7 +316,8 @@ async function ouvrirGroupe() {
       if (Object.keys(b.jours).length) bilans[b.id] = { nom: b.nom, jours: { ...Object.fromEntries(vieux), ...b.jours } }; else delete bilans[b.id];
       ecrire('bilans', bilans); if (vue === 'stats' && !choix) garder(); },
     surArrivee() { envoyerBilan(true); },
-    surLien(ok) { enLigne = ok; if (ok) envoyerBilan(true); if (vue === 'amis' && !choix && !invitation) garder(); },
+    surChat(c, de, nom) { salon?.entendu(c, de); salon?.recevoir(c, de, nom); },
+    surLien(ok) { enLigne = ok; if (ok) { envoyerBilan(true); setTimeout(() => salon?.arriver(), 250); } if (vue === 'chat') majChat(); if (vue === 'amis' && !choix && !invitation) garder(); },
     surAmi(a) {
       const connu = amis.get(a.id);
       if (a.parti) { connu?.repere?.remove(); amis.delete(a.id); }
@@ -362,13 +367,13 @@ async function entrer({ cle, titre }) {
   ecrire('prenom', nom); groupe = { cle, titre, nom, partage: true, depuis: Date.now() }; ecrire('groupe', groupe); invitation = null;
   await ouvrirGroupe(); afficher();
 }
-async function quitterGroupe() { await liaison?.quitter(); liaison = null; enLigne = false; amis.forEach(a => a.repere?.remove()); amis.clear(); groupe = null; qrVisible = false; ecrire('groupe', null); marquer(); }
-function endroit(a) {
+async function quitterGroupe() { await liaison?.quitter(); liaison = null; enLigne = false; amis.forEach(a => a.repere?.remove()); amis.clear(); groupe = null; qrVisible = false; ecrire('groupe', null); salon = null; ecrire('chat', null); marquer(); marquerChat(); }
+function endroit(a, seul = false) {
   if (a.pause) return 'Ne partage pas sa position';
   if (a.hors) return 'Hors du domaine';
   if (!a.pos) return 'Position inconnue';
   let ici = null; for (const p of station.pistes) for (const t of [p.trace, ...p.variantes]) { const { d } = plusProche(a.pos, t); if (d < 35 && d < (ici?.d ?? Infinity)) ici = { d, nom: p.nom }; }
-  return `${ici ? ici.nom + ', ' : ''}${nb(Math.round(altitude(...a.pos)), ' m')}${position?.dedans ? `, à ${km(distance(position.pos, a.pos))} de vous` : ''}`;
+  return `${ici ? ici.nom + ', ' : ''}${nb(Math.round(altitude(...a.pos)), ' m')}${!seul && position?.dedans ? `, à ${km(distance(position.pos, a.pos))} de vous` : ''}`;
 }
 function vueAmis() {
   const prenom = `<label>Votre prénom<input id="prenom" maxlength="14" autocomplete="given-name" value="${html(lire('prenom', ''))}"></label>`;
@@ -383,6 +388,61 @@ function vueAmis() {
     <ul style="margin-top:14px">${l.map(a => `<li class="rang"><button type="button" data-f="ami" data-id="${html(a.id)}" ${enVue(a) ? '' : 'disabled'}><i class="rond" style="--a:${encre(a.id)}">${html([...a.nom][0].toUpperCase())}</i><span><b>${html(a.nom)}</b><span class="sous">${endroit(a)}</span><br><span class="sous">${fraicheur(a)}</span></span></button>${enVue(a) ? `<button class="puce" type="button" data-f="retrouver" data-id="${html(a.id)}">Y aller</button>` : ''}</li>`).join('') || '<li class="vide">Personne pour l’instant. Envoyez le lien ou montrez le QR code.</li>'}</ul>
     <button class="action large" style="margin-top:14px" type="button" data-f="quitter">Quitter le groupe</button>${note}`;
 }
+
+/* ---------- chat ---------- */
+let salon = null, repereChat = null;
+const PHRASES = ['J’arrive', 'On se retrouve où ?', 'Pause ?', 'Attendez-moi', 'Je suis en bas'];
+$('phrases').innerHTML = PHRASES.map(p => `<button class="puce" type="button">${p}</button>`).join('');
+function ouvrirSalon() {
+  const garde = lire('chat', null);
+  salon = new Salon({ moi: MOI, nom: groupe.nom, messages: garde?.cle === groupe.cle ? garde.liste : [], publier: c => liaison?.discuter(c), change({ neufs }) {
+    ecrire('chat', { cle: groupe.cle, liste: salon.liste });
+    if (vue === 'chat' && !choix && !document.hidden && !pocheActive()) lireChat();
+    else if (neufs.length) { const m = neufs.at(-1); dire(neufs.length > 1 ? `${neufs.length} nouveaux messages` : `${m.n} : ${m.x || 'position partagée'}`); navigator.vibrate?.([120, 80, 120]); reveillerPoche(); }
+    marquerChat(); majChat();
+  } });
+  marquerChat();
+}
+function marquerChat() { const n = salon?.nonLus ?? 0, b = document.querySelector('[data-vue=chat]'); if (n) b.dataset.non = n > 99 ? '99+' : n; else delete b.dataset.non; $('onglets').classList.toggle('nonlus', n > 0); b.setAttribute('aria-label', n ? `Chat, ${n} non lu${n > 1 ? 's' : ''}` : 'Chat'); }
+const infoChat = () => { const n = salon?.nonLus ?? 0; return n ? `. ${n} message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}` : ''; };
+function lireChat() { if (salon?.nonLus) salon.toutLu(); }
+const basDuFil = () => { if (vue === 'chat') contenu.scrollTop = contenu.scrollHeight; };
+/** Redessine le fil, en restant en bas si l'on y était. */
+function majChat() {
+  if (vue !== 'chat' || choix || invitation) return;
+  const bas = contenu.scrollHeight - contenu.scrollTop - contenu.clientHeight < 120, y = contenu.scrollTop;
+  afficher(); if (bas) basDuFil(); else contenu.scrollTop = y;
+}
+function vueChat() {
+  if (invitation) return vueAmis();
+  if (!groupe) return '<h2 class="titre">Chat</h2><p class="sous" style="margin:6px 0 18px">Créez ou rejoignez un groupe pour discuter avec vos amis.</p><button class="action principale large" type="button" data-f="versamis">Ouvrir l’onglet Amis</button>';
+  const l = salon?.liste ?? []; let jourVu = '', avant = null;
+  const fil = l.map((m, i) => {
+    const mien = m.a === MOI, j = journal.jourDe(m.t), suivant = l[i + 1], suite = avant && avant.a === m.a && m.t - avant.t < 300e3 && j === jourVu; let h = '';
+    if (j !== jourVu) { jourVu = j; h += `<p class="date">${j === journal.jourDe() ? 'Aujourd’hui' : new Date(m.t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>`; }
+    h += `<div class="bulle ${mien ? 'moi-meme' : ''} ${suite ? 'suite' : ''}" style="--a:${encre(m.a)}">${mien || suite ? '' : `<span class="auteur">${html(m.n)}</span>`}${m.x ? `<p>${html(m.x)}</p>` : ''}${m.p ? `<button type="button" data-f="lieuchat" data-i="${m.i}">Voir sur la carte</button>` : ''}</div>`;
+    const fin = !suivant || suivant.a !== m.a || suivant.t - m.t >= 300e3, recu = Object.values(m.r ?? {});
+    if (fin || (mien && !m.e)) h += `<p class="quand ${mien ? 'moi-meme' : ''}">${heure(m.t)}${mien ? !m.e ? ', en attente de réseau' : recu.length ? `, reçu par ${html(recu.length > 3 ? recu.length + ' amis' : recu.join(', '))}` : ', envoyé' : ''}</p>`;
+    avant = m; return h;
+  }).join('');
+  return `<h2 class="titre">${html(titreGroupe())}</h2><p class="sous" style="margin-top:4px">${enLigne ? 'Connecté' : 'Pas de connexion. Vos messages partiront au retour du réseau.'}</p>${l.length ? `<div class="fil" role="log" aria-label="Messages">${fil}</div>` : '<p class="vide">Aucun message pour l’instant.<br>Tout est chiffré et réservé aux membres du groupe.</p>'}`;
+}
+$('phrases').onclick = e => { const b = e.target.closest('button'); if (b) $('chat-texte').value = b.textContent; };
+$('composeur').onsubmit = e => { e.preventDefault(); const c = $('chat-texte'); if (!salon || !c.value.trim()) return; salon.envoyer(c.value); c.value = ''; basDuFil(); };
+$('chat-envoyer').onpointerdown = e => e.preventDefault();                          // garde le clavier ouvert
+$('chat-position').onclick = () => {
+  if (!position) { if (veille == null) localiser(); return dire('Recherche de votre position… Réessayez dans un instant.'); }
+  if (!position.dedans) return dire('Vous êtes hors de la station : position non envoyée.');
+  salon?.envoyer('Je suis ici : ' + endroit({ pos: position.pos }, true), position.pos.map(x => Math.round(x * 1e5) / 1e5)); basDuFil();
+};
+{
+  const clavier = () => { const v = window.visualViewport; document.documentElement.style.setProperty('--clavier', v ? Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) + 'px' : '0px'); };
+  $('chat-texte').onfocus = () => { document.body.classList.add('saisie-en-cours'); clavier(); setTimeout(basDuFil, 350); };
+  $('chat-texte').onblur = () => setTimeout(() => { if (document.activeElement !== $('chat-texte')) document.body.classList.remove('saisie-en-cours'); }, 120);
+  window.visualViewport?.addEventListener('resize', () => { if (document.body.classList.contains('saisie-en-cours')) { clavier(); setTimeout(basDuFil, 60); } });
+}
+setInterval(() => { if (enLigne) salon?.relancer(); }, 20e3);                        // messages dont aucun relais n'a encore renvoyé l'écho
+document.addEventListener('visibilitychange', () => { if (!document.hidden && vue === 'chat') lireChat(); });
 
 /* ---------- stats ---------- */
 let enregistrer = lire('enregistrer', true), suiviActif = lire('suivi', '') === journal.jourDe(), prep = null, traceVue = '';
@@ -500,13 +560,15 @@ const actions = {
     }
   },
   async inviter() { const d = { title: 'SkiStations', text: `${groupe.nom} vous invite dans le groupe « ${titreGroupe()} » sur la carte des pistes :`, url: lien() }; try { if (navigator.share) return await navigator.share(d); await navigator.clipboard.writeText(d.url); dire('Lien copié. Collez-le dans un message.'); } catch (e) { if (e.name !== 'AbortError') prompt('Copiez ce lien :', d.url); } },
+  versamis() { aller('amis'); },
+  lieuchat(b) { const m = salon.par.get(b.dataset.i); if (!m?.p) return; centrer = false; boutonPosition(); aller('carte'); repereChat?.remove(); repereChat = carte.repereAmi(m.a === MOI ? 'Vous, ' + heure(m.t) : `${m.n}, ${heure(m.t)}`, encre(m.a), () => { repereChat.remove(); repereChat = null; }).setLngLat(m.p).addTo(carte.map); carte.map.easeTo({ center: m.p, zoom: Math.max(15.2, carte.map.getZoom()) }); dire('Touchez l’étiquette pour la retirer.'); },
   statsmode(b) { stats.mode = b.dataset.v; if (stats.mode === 'jour') stats.du = stats.au; else stats.du = decaler(stats.au, -6); stats.donnees = null; garder(); chargerStats(); },
   veille() { stats.du = stats.au = decaler(stats.du, -1); stats.donnees = null; garder(); chargerStats(); }, lendemain() { stats.du = stats.au = decaler(stats.du, 1); stats.donnees = null; garder(); chargerStats(); },
   statsjour(b) { stats.mode = 'jour'; stats.du = stats.au = b.dataset.j; stats.donnees = null; garder(); contenu.scrollTop = 0; chargerStats(); },
   demarrersuivi() { demarrerSuivi(); garder(); }, arretersuivi() { arreterSuivi(); garder(); setTimeout(chargerStats, 400); dire('Suivi arrêté, journée enregistrée'); },
   async pochesuivi() {
     if (!pochePossible()) return dire('Ce navigateur ne sait pas garder l’écran allumé. Ouvrez la page dans Chrome, ou dans Safari sur iPhone.');
-    try { await entrerPoche(() => veille == null ? 'GPS refusé : autorisez la position dans le navigateur' : !position ? 'Recherche de votre position…' : !position.dedans ? 'Hors du domaine : rien n’est enregistré' : `Suivi en cours, position d’il y a ${Math.max(0, Math.round((Date.now() - position.t) / 1000))} s`, () => { if (vue === 'stats') chargerStats(); }); }
+    try { await entrerPoche(() => veille == null ? 'GPS refusé : autorisez la position dans le navigateur' : !position ? 'Recherche de votre position…' : !position.dedans ? 'Hors du domaine : rien n’est enregistré' : `Suivi en cours, position d’il y a ${Math.max(0, Math.round((Date.now() - position.t) / 1000))} s${infoChat()}`, () => { if (vue === 'stats') chargerStats(); }); }
     catch { dire('L’écran ne peut pas rester allumé. Désactivez l’économie d’énergie, puis réessayez.'); }
   },
   comparer() { groupe.bilan = !groupe.bilan; ecrire('groupe', groupe); if (groupe.bilan) envoyerBilan(true); else { liaison?.comparer({}); envoyerBilan.k = null; } garder(); },
@@ -519,7 +581,7 @@ const actions = {
   async poche() {
     if (!pochePossible()) return dire('Ce navigateur ne sait pas garder l’écran allumé. Ouvrez la page dans Chrome, ou dans Safari sur iPhone.');
     if (!partage()) reglerPartage(true); else if (veille == null) ecouter();
-    try { await entrerPoche(() => veille == null ? 'GPS refusé : autorisez la position dans le navigateur' : !position ? 'Recherche de votre position…' : !position.dedans ? 'Hors du domaine : position non envoyée' : !enLigne ? 'Pas de réseau, envoi en attente' : `Position envoyée il y a ${Math.max(0, Math.round((Date.now() - envoi) / 1000))} s`, () => { if (vue === 'amis' && !choix) garder(); }); }
+    try { await entrerPoche(() => veille == null ? 'GPS refusé : autorisez la position dans le navigateur' : !position ? 'Recherche de votre position…' : !position.dedans ? 'Hors du domaine : position non envoyée' : !enLigne ? 'Pas de réseau, envoi en attente' : `Position envoyée il y a ${Math.max(0, Math.round((Date.now() - envoi) / 1000))} s${infoChat()}`, () => { if (vue === 'amis' && !choix) garder(); }); }
     catch { dire('L’écran ne peut pas rester allumé. Désactivez l’économie d’énergie, puis réessayez.'); }
   },
   partager() { reglerPartage(!partage()); garder(); }, async quitter() { await quitterGroupe(); afficher(); dire('Vous avez quitté le groupe'); },

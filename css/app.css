@@ -53,8 +53,8 @@ b { font-weight: 600; }
 #outils button:focus-visible { outline-offset: -4px; }
 
 /* ---- barre du bas */
-#onglets { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); height: 64px; max-width: 520px; margin: auto; padding: 0 6px; display: grid; grid-template-columns: repeat(6, 1fr) 30px; background: var(--encre); border-radius: 24px; box-shadow: 0 10px 34px rgb(22 28 45 / .34); }
-#onglets button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11.5px; font-weight: 500; color: rgb(255 255 255 / .68); }
+#onglets { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(24px + env(safe-area-inset-bottom)); height: 64px; max-width: 520px; margin: auto; padding: 0 6px; display: grid; grid-template-columns: repeat(7, 1fr) 24px; background: var(--encre); border-radius: 24px; box-shadow: 0 10px 34px rgb(22 28 45 / .34); }
+#onglets button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 500; color: rgb(255 255 255 / .68); }
 #onglets [aria-current] { color: #fff; }
 #onglets [aria-current]::before { content: ''; position: absolute; bottom: 5px; width: 18px; height: 2.5px; border-radius: 2px; background: var(--aube); }
 #onglets .partage::after, #onglets.reduit.partage::after { content: ''; position: absolute; top: 9px; left: calc(50% + 11px); width: 10px; height: 10px; border-radius: 50%; background: var(--aube); border: 2px solid var(--encre); }
@@ -266,6 +266,28 @@ details.passages ol { padding: 0 0 12px 21px; display: grid; gap: 6px; font-size
 #scanner p { position: absolute; left: 20px; right: 20px; top: calc(28px + env(safe-area-inset-top)); text-align: center; font: 450 21px/1.3 var(--titre); }
 #scanner .action { position: absolute; left: 20px; right: 20px; bottom: calc(24px + env(safe-area-inset-bottom)); color: var(--encre); }
 
+/* ---- chat */
+#onglets [data-non]::after { content: attr(data-non); position: absolute; top: 5px; left: calc(50% + 4px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--aube); color: #fff; font: 600 11.5px/19px var(--texte); text-align: center; }
+#onglets.reduit.nonlus::after { content: ''; position: absolute; left: auto; right: 4px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--aube); border: 2px solid var(--encre); }
+body.chat #message { bottom: auto; top: calc(96px + env(safe-area-inset-top)); }
+body.chat #contenu { padding-bottom: 10px; } body.chat #feuille::after { display: none; }
+#composeur { flex: none; padding: 8px 20px 10px; margin-bottom: var(--quai); background: var(--neige); border-top: 1px solid var(--filet); }
+#phrases { padding-bottom: 8px; } #phrases .puce { min-height: 40px; }
+.saisie { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; }
+.saisie input { height: 48px; min-width: 0; border: 1px solid #cdd3df; border-radius: 24px; padding: 0 18px; background: var(--neige); font-size: 16px; }
+.saisie button { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--givre); }
+.saisie [type=submit] { background: var(--encre); color: #fff; }
+body.saisie-en-cours #onglets, body.saisie-en-cours #credits { display: none; }
+body.saisie-en-cours #feuille { bottom: var(--clavier, 0px); } body.saisie-en-cours #composeur { margin-bottom: env(safe-area-inset-bottom); }
+.fil { display: flex; flex-direction: column; gap: 3px; padding-top: 6px; }
+.fil .date { align-self: center; font-size: 12.5px; color: var(--ardoise); margin: 14px 0 6px; }
+.bulle { max-width: 82%; align-self: flex-start; background: var(--givre); border-radius: 20px; padding: 9px 15px 10px; font-size: 15.5px; overflow-wrap: anywhere; }
+.bulle p { white-space: pre-wrap; } .bulle .auteur { display: block; font-size: 13px; font-weight: 600; color: var(--a); margin-bottom: 1px; }
+.bulle.moi-meme { align-self: flex-end; background: var(--encre); color: #fff; }
+.bulle.suite { margin-top: -1px; } .bulle:not(.suite) { margin-top: 9px; }
+.bulle button { min-height: 44px; margin: 6px 0 0; padding: 0 16px; border-radius: 22px; background: var(--neige); color: var(--encre); font-weight: 550; font-size: 14.5px; }
+.fil .quand { font-size: 12px; color: var(--ardoise); padding: 0 6px; } .fil .quand.moi-meme { align-self: flex-end; text-align: right; }
+
 /* ---- mode poche */
 #poche { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #8d95a6; overflow: hidden; touch-action: none; outline: none; }
 #poche::backdrop { background: #000; }
@@ -284,6 +306,7 @@ details.passages ol { padding: 0 0 12px 21px; display: grid; gap: 6px; font-size
   #feuille { left: 112px; right: auto; bottom: 16px; top: 16px; width: 400px; height: auto !important; border-radius: 28px; box-shadow: var(--ombre); transition: none; padding-top: 20px; }
   #contenu { padding-bottom: 24px; }
   #poignee, #feuille::after { display: none; }
+  #composeur { margin-bottom: 0; }
   #onglets { left: 16px; right: auto; top: 16px; bottom: auto; width: 80px; height: auto; margin: 0; padding: 8px 0; grid-template-columns: 1fr; grid-auto-rows: 74px; }
   #bandeau { left: 112px; top: 16px; } body.volet #bandeau { left: 528px; }
   #outils { top: 16px; right: 16px; }
@@ -291,9 +314,9 @@ details.passages ol { padding: 0 0 12px 21px; display: grid; gap: 6px; font-size
   #onglets { grid-auto-rows: auto; } #onglets button[data-vue] { height: 74px; }
   #onglets.reduit { left: 16px; right: auto; width: 80px; height: 100px; grid-template-columns: 1fr; border-radius: 24px; } #onglets.reduit button[data-vue] { height: 48px; }
   #onglets.reduit .reduire svg, #onglets .reduire svg { transform: rotate(180deg); } #onglets.reduit .reduire svg { transform: none; }
-  #credits { left: 12px; right: auto; width: 88px; top: 526px; bottom: auto; line-height: 1.35; }
+  #credits { left: 12px; right: auto; width: 88px; top: 600px; bottom: auto; line-height: 1.35; }
   #message { bottom: 28px; }
 }
-@media (max-width: 379px) { #onglets button { font-size: 10.5px; } }
+@media (max-width: 379px) { #onglets { left: 6px; right: 6px; padding: 0 3px; } #onglets button { font-size: 10px; letter-spacing: -.01em; } }
 @media (max-width: 359px) { #contenu { padding-left: 16px; padding-right: 16px; } #onglets button { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
